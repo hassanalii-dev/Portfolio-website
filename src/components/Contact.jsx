@@ -66,6 +66,8 @@ function GmailIcon({ size = 22 }) {
 export default function Contact() {
   const sectionRef = useRef(null);
   const statusTimerRef = useRef(null);
+  const statusScrollFrameRef = useRef(null);
+  const submitLockRef = useRef(false);
   const statusRef = useRef(null);
 
   const [isVisible, setIsVisible] = useState(false);
@@ -95,19 +97,20 @@ export default function Contact() {
 
     window.addEventListener("portfolio-theme-change", syncTheme);
 
-    const mutationObserver = new MutationObserver(syncTheme);
+    // MutationObserver also catches theme changes made outside this component.
+    const mutationObserver =
+      typeof MutationObserver !== "undefined"
+        ? new MutationObserver(syncTheme)
+        : null;
 
-    mutationObserver.observe(document.documentElement, {
+    mutationObserver?.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["data-theme"],
     });
 
     return () => {
-      window.removeEventListener(
-        "portfolio-theme-change",
-        syncTheme
-      );
-      mutationObserver.disconnect();
+      window.removeEventListener("portfolio-theme-change", syncTheme);
+      mutationObserver?.disconnect();
     };
   }, []);
 
@@ -116,9 +119,9 @@ export default function Contact() {
     const section = sectionRef.current;
     if (!section) return;
 
-    const reduceMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
+    const reduceMotion =
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ??
+      false;
 
     if (reduceMotion || !("IntersectionObserver" in window)) {
       setIsVisible(true);
@@ -149,6 +152,10 @@ export default function Contact() {
       if (statusTimerRef.current) {
         clearTimeout(statusTimerRef.current);
       }
+
+      if (statusScrollFrameRef.current) {
+        cancelAnimationFrame(statusScrollFrameRef.current);
+      }
     };
   }, []);
 
@@ -162,7 +169,6 @@ export default function Contact() {
       opacity 500ms ease ${isVisible ? delay : 0}ms,
       transform 500ms ease ${isVisible ? delay : 0}ms
     `,
-    willChange: isVisible ? "auto" : "opacity, transform",
   });
 
   const showStatus = (success, message) => {
@@ -189,7 +195,9 @@ export default function Contact() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (isSending) return;
+    // A ref prevents rapid double submissions before React updates the button.
+    if (submitLockRef.current || isSending) return;
+    submitLockRef.current = true;
 
     const form = e.currentTarget;
     const formData = new FormData(form);
@@ -242,13 +250,24 @@ export default function Contact() {
         "Your message couldn't be sent. Please check your connection and try again, or email me directly."
       );
     } finally {
+      submitLockRef.current = false;
       setIsSending(false);
 
-      requestAnimationFrame(() => {
+      if (statusScrollFrameRef.current) {
+        cancelAnimationFrame(statusScrollFrameRef.current);
+      }
+
+      const reduceMotion =
+        window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ??
+        false;
+
+      statusScrollFrameRef.current = requestAnimationFrame(() => {
         statusRef.current?.scrollIntoView({
-          behavior: "smooth",
+          behavior: reduceMotion ? "auto" : "smooth",
           block: "nearest",
         });
+
+        statusScrollFrameRef.current = null;
       });
     }
   };
@@ -356,7 +375,7 @@ export default function Contact() {
           <h2
             className={`mt-4 text-3xl font-black tracking-tight transition-colors duration-300 min-[480px]:text-4xl sm:text-5xl ${headingClass}`}
           >
-            Let's <span className="contact-gradient-text">Talk</span>
+            Let's Talk
           </h2>
 
           <p
@@ -727,7 +746,6 @@ export default function Contact() {
             border-color 300ms ease,
             box-shadow 300ms ease,
             background-color 300ms ease;
-          will-change: transform;
         }
 
         #contact .contact-social {

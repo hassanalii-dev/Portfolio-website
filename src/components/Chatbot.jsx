@@ -644,12 +644,15 @@ export default function Chatbot() {
   const [isTyping, setIsTyping] = useState(false);
   const [messages, setMessages] = useState([]);
 
-  const messagesEndRef = useRef(null);
+  const feedRef = useRef(null);
   const inputRef = useRef(null);
   const recognitionRef = useRef(null);
   const replyTimerRef = useRef(null);
   const closeTimerRef = useRef(null);
+  const scrollFrameRef = useRef(null);
+  const openFrameRef = useRef(null);
   const mountedRef = useRef(false);
+  const languageRef = useRef(language);
 
   const current = CONTENT[language] || CONTENT.en;
   const isRtl = language === "ur" || language === "ar" || language === "fa";
@@ -662,6 +665,14 @@ export default function Chatbot() {
       window.clearTimeout(replyTimerRef.current);
       window.clearTimeout(closeTimerRef.current);
 
+      if (scrollFrameRef.current !== null) {
+        cancelAnimationFrame(scrollFrameRef.current);
+      }
+
+      if (openFrameRef.current !== null) {
+        cancelAnimationFrame(openFrameRef.current);
+      }
+
       try {
         recognitionRef.current?.abort();
       } catch {
@@ -670,11 +681,37 @@ export default function Chatbot() {
     };
   }, []);
 
+  // Scroll only the chat feed (not the whole page) and batch layout work.
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({
-      behavior: "smooth",
-      block: "end",
+    const feed = feedRef.current;
+    if (!feed) return;
+
+    if (scrollFrameRef.current !== null) {
+      cancelAnimationFrame(scrollFrameRef.current);
+    }
+
+    scrollFrameRef.current = requestAnimationFrame(() => {
+      const activeFeed = feedRef.current;
+      if (!activeFeed) return;
+
+      const reduceMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)"
+      ).matches;
+
+      activeFeed.scrollTo({
+        top: activeFeed.scrollHeight,
+        behavior: reduceMotion ? "auto" : "smooth",
+      });
+
+      scrollFrameRef.current = null;
     });
+
+    return () => {
+      if (scrollFrameRef.current !== null) {
+        cancelAnimationFrame(scrollFrameRef.current);
+        scrollFrameRef.current = null;
+      }
+    };
   }, [messages, isTyping]);
 
   useEffect(() => {
@@ -699,14 +736,24 @@ export default function Chatbot() {
       ]);
     }
 
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
+    if (openFrameRef.current !== null) {
+      cancelAnimationFrame(openFrameRef.current);
+    }
+
+    openFrameRef.current = requestAnimationFrame(() => {
+      openFrameRef.current = requestAnimationFrame(() => {
         if (mountedRef.current) setIsOpen(true);
+        openFrameRef.current = null;
       });
     });
   };
 
   const closeChat = () => {
+    if (openFrameRef.current !== null) {
+      cancelAnimationFrame(openFrameRef.current);
+      openFrameRef.current = null;
+    }
+
     setIsClosing(true);
     setIsOpen(false);
     setShowLanguages(false);
@@ -746,6 +793,7 @@ export default function Chatbot() {
   };
 
   const changeLanguage = (code) => {
+    languageRef.current = code;
     setLanguage(code);
     setShowLanguages(false);
 
@@ -799,7 +847,8 @@ export default function Chatbot() {
         ...previous,
         createMessage(
           "bot",
-          current.replies[replyKey] || current.replies.fallback,
+          (CONTENT[languageRef.current] || CONTENT.en).replies[replyKey] ||
+            (CONTENT[languageRef.current] || CONTENT.en).replies.fallback,
           replyKey
         ),
       ]);
@@ -922,7 +971,6 @@ export default function Chatbot() {
           transform: scale(1);
           animation: hc-shadow-pulse 2.5s infinite;
           transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease;
-          will-change: transform;
         }
 
         .hc-launcher:hover {
@@ -1011,7 +1059,6 @@ export default function Chatbot() {
             opacity .2s ease,
             transform .25s cubic-bezier(.22,1,.36,1),
             visibility .2s;
-          will-change: transform, opacity;
         }
 
         .hc-window.hc-visible {
@@ -1034,7 +1081,7 @@ export default function Chatbot() {
             bottom: 88px;
             width: calc(100vw - 24px);
             max-width: 390px;
-            height: min(560px, calc(100dvh - 110px));
+            height: min(560px, calc(100vh - 110px));
             transform: translateX(-50%) translateY(15px) scale(.97);
             transform-origin: bottom center;
           }
@@ -1045,6 +1092,14 @@ export default function Chatbot() {
 
           .hc-window.hc-closing {
             transform: translateX(-50%) translateY(10px) scale(.98);
+          }
+        }
+
+        @supports (height: 100dvh) {
+          @media (max-width: 640px) {
+            .hc-window {
+              height: min(560px, calc(100dvh - 110px));
+            }
           }
         }
 
@@ -1513,6 +1568,20 @@ export default function Chatbot() {
         @keyframes hc-spinner {
           to { transform: rotate(360deg); }
         }
+
+        @media (prefers-reduced-motion: reduce) {
+          .hc-launcher,
+          .hc-window,
+          .hc-launcher-symbol svg,
+          .hc-message-row,
+          .hc-typing span,
+          .hc-tool-button.recording,
+          .hc-spinner,
+          .hc-language-menu {
+            animation: none !important;
+            transition-duration: 0.01ms !important;
+          }
+        }
       `}</style>
 
       <div className="hc-root" dir="ltr">
@@ -1596,7 +1665,7 @@ export default function Chatbot() {
               </div>
             </header>
 
-            <div className="hc-feed">
+            <div className="hc-feed" ref={feedRef}>
               {messages.map((item) => {
                 const displayText =
                   item.role === "bot" && item.replyKey
@@ -1671,7 +1740,6 @@ export default function Chatbot() {
                 </div>
               )}
 
-              <div ref={messagesEndRef} />
             </div>
 
             <form

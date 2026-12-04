@@ -1,4 +1,27 @@
+
 import React, { useEffect, useRef, useState } from "react";
+
+const LOADER_DURATION = 2800;
+const EXIT_DURATION = 480;
+const STAR_COUNT = 18;
+
+const stars = Array.from({ length: STAR_COUNT }, (_, index) => ({
+  id: index,
+  left: `${(index * 37 + 7) % 100}%`,
+  top: `${(index * 53 + 11) % 100}%`,
+  time: `${4 + (index % 4)}s`,
+  delay: `${-(index % 6)}s`,
+  opacity: 0.25 + (index % 4) * 0.15,
+}));
+
+const particles = [
+  { className: "particle-one" },
+  { className: "particle-two" },
+  { className: "particle-three" },
+  { className: "particle-four" },
+  { className: "particle-five" },
+  { className: "particle-six" },
+];
 
 export default function Loader({ onComplete }) {
   const [progress, setProgress] = useState(0);
@@ -15,11 +38,14 @@ export default function Loader({ onComplete }) {
     callbackRef.current = onComplete;
   }, [onComplete]);
 
-  // Sync loader with the website's current theme.
+  // Theme synchronization.
   useEffect(() => {
     const syncTheme = () => {
-      setIsLight(
-        document.documentElement.dataset.theme === "light"
+      const nextTheme =
+        document.documentElement.dataset.theme === "light";
+
+      setIsLight((previous) =>
+        previous === nextTheme ? previous : nextTheme
       );
     };
 
@@ -44,39 +70,53 @@ export default function Loader({ onComplete }) {
     };
   }, []);
 
-  // Loading progress and immediate exit animation.
+  // Smooth progress with limited React updates.
   useEffect(() => {
-    let frame;
-    let finishTimer;
+    let frameId = 0;
+    let finishTimer = 0;
+    let previousProgress = -1;
+    let completed = false;
 
-    const started = performance.now();
-    const duration = 2800;
+    const startedAt = performance.now();
 
     const tick = (now) => {
-      const ratio = Math.min((now - started) / duration, 1);
-      const eased = 1 - Math.pow(1 - ratio, 2);
-      const nextProgress = Math.round(eased * 100);
+      const elapsed = now - startedAt;
+      const ratio = Math.min(elapsed / LOADER_DURATION, 1);
 
-      setProgress(nextProgress);
+      // Smooth ease-out progress.
+      const eased = 1 - Math.pow(1 - ratio, 2);
+
+      const nextProgress = Math.min(
+        100,
+        Math.floor(eased * 100)
+      );
+
+      // Update React only when the visible percentage changes.
+      if (nextProgress !== previousProgress) {
+        previousProgress = nextProgress;
+        setProgress(nextProgress);
+      }
 
       if (ratio < 1) {
-        frame = requestAnimationFrame(tick);
-      } else {
-        // 100% hotay hi exit animation start.
-        setProgress(100);
-        setLeaving(true);
-
-        // Exit animation complete honay par loader remove.
-        finishTimer = setTimeout(() => {
-          callbackRef.current?.();
-        }, 500);
+        frameId = requestAnimationFrame(tick);
+        return;
       }
+
+      if (completed) return;
+      completed = true;
+
+      setProgress(100);
+      setLeaving(true);
+
+      finishTimer = window.setTimeout(() => {
+        callbackRef.current?.();
+      }, EXIT_DURATION);
     };
 
-    frame = requestAnimationFrame(tick);
+    frameId = requestAnimationFrame(tick);
 
     return () => {
-      cancelAnimationFrame(frame);
+      cancelAnimationFrame(frameId);
       clearTimeout(finishTimer);
     };
   }, []);
@@ -89,6 +129,7 @@ export default function Loader({ onComplete }) {
       data-theme={isLight ? "light" : "dark"}
       role="status"
       aria-label="Welcome to my portfolio"
+      aria-live="polite"
     >
       <style>{`
         .portal-loader {
@@ -101,15 +142,31 @@ export default function Loader({ onComplete }) {
           z-index: 99999;
           display: grid;
           place-items: center;
+          width: 100%;
+          height: 100%;
+          height: 100dvh;
           overflow: hidden;
           isolation: isolate;
+
           color: #f8fafc;
           background: #04040a;
-          font-family: Inter, ui-sans-serif, system-ui, -apple-system,
-            BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+          font-family:
+            Inter,
+            ui-sans-serif,
+            system-ui,
+            -apple-system,
+            BlinkMacSystemFont,
+            "Segoe UI",
+            sans-serif;
+
           opacity: 1;
           visibility: visible;
-          transition: opacity .5s ease, visibility .5s ease;
+          pointer-events: auto;
+
+          transition:
+            opacity 480ms cubic-bezier(.22, 1, .36, 1),
+            visibility 480ms ease;
         }
 
         .portal-loader *,
@@ -119,6 +176,7 @@ export default function Loader({ onComplete }) {
         }
 
         /* LIGHT THEME */
+
         .portal-loader[data-theme="light"] {
           --purple: #7c3aed;
           --blue: #0891b2;
@@ -133,7 +191,7 @@ export default function Loader({ onComplete }) {
             radial-gradient(
               ellipse at 50% 35%,
               rgba(139, 92, 246, .12),
-              transparent 42%
+              transparent 43%
             ),
             radial-gradient(
               ellipse at 15% 85%,
@@ -150,10 +208,11 @@ export default function Loader({ onComplete }) {
 
         .portal-loader[data-theme="light"] .portal-star {
           background: #7c3aed;
-          box-shadow: 0 0 8px rgba(124, 58, 237, .35);
+          box-shadow: 0 0 7px rgba(124, 58, 237, .3);
         }
 
         .portal-loader[data-theme="light"] .portal-grid {
+          opacity: .5;
           background-image:
             linear-gradient(
               rgba(8, 145, 178, .10) 1px,
@@ -167,21 +226,11 @@ export default function Loader({ onComplete }) {
         }
 
         .portal-loader[data-theme="light"] .portal-glow {
-          background: radial-gradient(
-            circle,
-            rgba(124, 58, 237, .10),
-            rgba(8, 145, 178, .035) 45%,
-            transparent 70%
-          );
+          opacity: .65;
         }
 
         .portal-loader[data-theme="light"] .portal-halo {
-          background: radial-gradient(
-            circle,
-            rgba(124, 58, 237, .15),
-            rgba(8, 145, 178, .055) 52%,
-            transparent 72%
-          );
+          opacity: .7;
         }
 
         .portal-loader[data-theme="light"] .portal-top-label {
@@ -197,10 +246,6 @@ export default function Loader({ onComplete }) {
           color: rgba(51, 65, 85, .82);
         }
 
-        .portal-loader[data-theme="light"] .portal-description strong {
-          color: #1e293b;
-        }
-
         .portal-loader[data-theme="light"] .portal-progress-meta {
           color: rgba(51, 65, 85, .72);
         }
@@ -213,10 +258,6 @@ export default function Loader({ onComplete }) {
           background: rgba(15, 23, 42, .10);
         }
 
-        .portal-loader[data-theme="light"] .portal-progress-fill {
-          box-shadow: 0 0 12px rgba(124, 58, 237, .25);
-        }
-
         .portal-loader[data-theme="light"] .portal-footer {
           color: rgba(51, 65, 85, .62);
         }
@@ -227,10 +268,12 @@ export default function Loader({ onComplete }) {
         }
 
         /* BACKGROUND */
+
         .portal-backdrop {
           position: absolute;
           inset: 0;
           z-index: -4;
+
           background:
             radial-gradient(
               ellipse at 50% 35%,
@@ -264,10 +307,13 @@ export default function Loader({ onComplete }) {
           height: 2px;
           border-radius: 50%;
           background: #d8d3ff;
-          box-shadow: 0 0 9px rgba(167, 139, 250, .8);
-          animation: starFloat var(--time, 5s) ease-in-out infinite;
+          box-shadow: 0 0 7px rgba(167, 139, 250, .65);
+
+          animation:
+            starFloat var(--time, 5s) ease-in-out infinite;
+
           animation-delay: var(--delay, 0s);
-          will-change: transform, opacity;
+          pointer-events: none;
         }
 
         .portal-grid {
@@ -277,60 +323,80 @@ export default function Loader({ onComplete }) {
           right: -35%;
           bottom: -35%;
           height: 75%;
+
           background-image:
             linear-gradient(
-              rgba(103, 232, 249, .1) 1px,
+              rgba(103, 232, 249, .09) 1px,
               transparent 1px
             ),
             linear-gradient(
               90deg,
-              rgba(103, 232, 249, .1) 1px,
+              rgba(103, 232, 249, .09) 1px,
               transparent 1px
             );
+
           background-size: 48px 48px;
+
           transform: perspective(440px) rotateX(65deg);
           transform-origin: center top;
+
           mask-image: linear-gradient(
             to bottom,
             transparent,
             black 22%,
             transparent 85%
           );
-          animation: gridTravel 10s linear infinite;
+
+          animation: gridTravel 14s linear infinite;
           pointer-events: none;
-          will-change: background-position;
         }
 
         .portal-glow {
           position: absolute;
-          width: min(90vw, 680px);
+          width: min(85vw, 620px);
           aspect-ratio: 1;
           border-radius: 50%;
+
           background: radial-gradient(
             circle,
             rgba(124, 58, 237, .15),
             rgba(34, 211, 238, .045) 45%,
             transparent 70%
           );
-          filter: blur(15px);
-          animation: glowBreath 5s ease-in-out infinite;
+
+          animation: glowBreath 6s ease-in-out infinite;
           pointer-events: none;
-          will-change: transform, opacity;
         }
 
         /* MAIN LAYOUT */
+
         .portal-layout {
           position: relative;
           z-index: 2;
+
           display: flex;
           flex-direction: column;
           align-items: center;
+          justify-content: center;
+
           width: min(100% - 34px, 570px);
-          max-height: 100dvh;
-          padding: 26px 0 45px;
-          overflow: visible;
+          max-height: 100%;
+          padding: 22px 0 28px;
+
+          overflow-x: hidden;
+          overflow-y: auto;
+          overscroll-behavior: contain;
+
           text-align: center;
-          animation: layoutEnter 0.6s cubic-bezier(.16, 1, .3, 1) both;
+
+          animation:
+            layoutEnter 650ms cubic-bezier(.16, 1, .3, 1) both;
+
+          scrollbar-width: none;
+        }
+
+        .portal-layout::-webkit-scrollbar {
+          display: none;
         }
 
         .portal-top-label {
@@ -338,7 +404,9 @@ export default function Loader({ onComplete }) {
           align-items: center;
           justify-content: center;
           gap: 9px;
-          margin-bottom: 6px;
+
+          margin-bottom: 4px;
+
           color: rgba(226, 232, 255, .66);
           font-size: 9px;
           font-weight: 650;
@@ -347,14 +415,19 @@ export default function Loader({ onComplete }) {
         }
 
         /* 3D PORTAL */
+
         .portal-scene {
           position: relative;
           display: grid;
           place-items: center;
-          width: min(78vw, 340px);
+
+          width: min(76vw, 36vh, 330px);
+          min-width: 205px;
           aspect-ratio: 1;
+
           margin: 0 0 2px;
-          perspective: 1000px;
+
+          perspective: 900px;
           transform-style: preserve-3d;
         }
 
@@ -363,23 +436,25 @@ export default function Loader({ onComplete }) {
           width: 75%;
           aspect-ratio: 1;
           border-radius: 50%;
+
           background: radial-gradient(
             circle,
-            rgba(124, 58, 237, .3),
-            rgba(34, 211, 238, .08) 52%,
+            rgba(124, 58, 237, .25),
+            rgba(34, 211, 238, .07) 52%,
             transparent 72%
           );
-          filter: blur(14px);
-          animation: haloPulse 4s ease-in-out infinite;
-          will-change: transform, opacity;
+
+          animation: haloPulse 5s ease-in-out infinite;
         }
 
         .portal-ring {
           position: absolute;
           top: 50%;
           left: 50%;
+
           border: 1px solid transparent;
           border-radius: 50%;
+
           transform-style: preserve-3d;
           pointer-events: none;
         }
@@ -387,78 +462,94 @@ export default function Loader({ onComplete }) {
         .portal-ring--back {
           width: 74%;
           height: 91%;
+
           border-left-color: rgba(103, 232, 249, .65);
           border-right-color: rgba(167, 139, 250, .5);
-          box-shadow: 0 0 20px rgba(103, 232, 249, .06);
-          transform: translate(-50%, -50%) rotateY(67deg) rotateX(12deg);
-          animation: ringBack 10s linear infinite;
-          will-change: transform;
+
+          box-shadow: 0 0 16px rgba(103, 232, 249, .05);
+
+          transform:
+            translate(-50%, -50%)
+            rotateY(67deg)
+            rotateX(12deg);
+
+          animation: ringBack 14s linear infinite;
         }
 
         .portal-ring--middle {
           width: 92%;
           height: 92%;
-          border-top-color: rgba(232, 121, 249, .85);
-          border-bottom-color: rgba(103, 232, 249, .8);
-          box-shadow: 0 0 20px rgba(167, 139, 250, .08);
-          transform: translate(-50%, -50%) rotateX(68deg) rotateZ(-20deg);
-          animation: ringMiddle 9s linear infinite;
-          will-change: transform;
+
+          border-top-color: rgba(232, 121, 249, .8);
+          border-bottom-color: rgba(103, 232, 249, .75);
+
+          transform:
+            translate(-50%, -50%)
+            rotateX(68deg)
+            rotateZ(-20deg);
+
+          animation: ringMiddle 13s linear infinite;
         }
 
         .portal-ring--front {
           width: 82%;
           height: 82%;
+
           border-top-color: rgba(103, 232, 249, .8);
           border-bottom-color: rgba(167, 139, 250, .8);
-          transform: translate(-50%, -50%) rotateY(68deg) rotateX(17deg);
-          animation: ringFront 7s linear infinite;
-          will-change: transform;
-        }
 
-        .portal-ring--thin {
-          width: 106%;
-          height: 45%;
-          border-top-color: rgba(167, 139, 250, .7);
-          border-bottom-color: rgba(103, 232, 249, .55);
-          transform: translate(-50%, -50%) rotateX(75deg) rotateZ(25deg);
-          animation: ringThin 11s linear infinite;
-          will-change: transform;
+          transform:
+            translate(-50%, -50%)
+            rotateY(68deg)
+            rotateX(17deg);
+
+          animation: ringFront 11s linear infinite;
         }
 
         .portal-ring-light {
           position: absolute;
           top: 50%;
           left: 0;
-          width: 7px;
-          height: 7px;
+
+          width: 6px;
+          height: 6px;
           border-radius: 50%;
+
           background: var(--blue);
+
           box-shadow:
-            0 0 12px var(--blue),
-            0 0 28px rgba(103, 232, 249, .7);
+            0 0 10px var(--blue),
+            0 0 22px rgba(103, 232, 249, .55);
+
           transform: translate(-50%, -50%);
         }
 
         .portal-ring-light--purple {
           left: auto;
           right: 0;
+
           background: var(--purple);
+
           box-shadow:
-            0 0 12px var(--purple),
-            0 0 28px rgba(167, 139, 250, .7);
+            0 0 10px var(--purple),
+            0 0 22px rgba(167, 139, 250, .55);
         }
 
-        /* PROFILE IMAGE FRAME */
+        /* PROFILE IMAGE */
+
         .portal-frame {
           position: relative;
           z-index: 3;
+
           display: grid;
           place-items: center;
+
           width: 47%;
           aspect-ratio: 1;
           padding: 5px;
+
           border-radius: 28%;
+
           background: linear-gradient(
             140deg,
             #67e8f9 0%,
@@ -466,17 +557,19 @@ export default function Loader({ onComplete }) {
             #e879f9 70%,
             #67e8f9 100%
           );
-          background-size: 250% 250%;
+
+          background-size: 220% 220%;
+
           box-shadow:
-            0 0 0 1px rgba(255, 255, 255, .2),
-            0 0 25px rgba(139, 92, 246, .4),
-            0 0 65px rgba(103, 232, 249, .12),
-            inset 0 0 12px rgba(255, 255, 255, .28);
-          transform: translateZ(50px) rotate(-4deg);
+            0 0 0 1px rgba(255, 255, 255, .18),
+            0 0 22px rgba(139, 92, 246, .32),
+            0 0 48px rgba(103, 232, 249, .10);
+
+          transform: translateZ(35px) rotate(-4deg);
+
           animation:
-            frameFloat 4s ease-in-out infinite,
-            frameGradient 6s linear infinite;
-          will-change: transform;
+            frameFloat 5s ease-in-out infinite,
+            frameGradient 8s ease-in-out infinite;
         }
 
         .portal-frame-inner {
@@ -484,8 +577,10 @@ export default function Loader({ onComplete }) {
           width: 100%;
           height: 100%;
           overflow: hidden;
+
           border: 3px solid #080811;
           border-radius: calc(28% - 2px);
+
           background: #11111e;
           isolation: isolate;
         }
@@ -494,35 +589,42 @@ export default function Loader({ onComplete }) {
           display: block;
           width: 100%;
           height: 100%;
+
           object-fit: cover;
           object-position: center;
+
           transform: scale(1.035);
-          filter: saturate(1.08) contrast(1.035);
+          filter: saturate(1.06) contrast(1.025);
         }
 
         .portal-frame-inner::after {
           content: "";
           position: absolute;
           inset: 0;
+
           background: linear-gradient(
             120deg,
             transparent 25%,
-            rgba(255, 255, 255, .35) 46%,
+            rgba(255, 255, 255, .3) 46%,
             transparent 65%
           );
+
           transform: translateX(-130%);
-          animation: frameShine 4s ease-in-out infinite;
+          animation: frameShine 5s ease-in-out infinite;
+
           pointer-events: none;
         }
 
         /* CORNER DETAILS */
+
         .portal-corner {
           position: absolute;
           z-index: 4;
-          width: 19px;
-          height: 19px;
+
+          width: 17px;
+          height: 17px;
+
           border: 0 solid rgba(103, 232, 249, .8);
-          filter: drop-shadow(0 0 4px rgba(103, 232, 249, .3));
         }
 
         .portal-corner--tl {
@@ -553,50 +655,92 @@ export default function Loader({ onComplete }) {
           border-bottom-width: 1px;
         }
 
-        /* FLOATING PARTICLES */
+        /* PARTICLES */
+
         .portal-particle {
           position: absolute;
+
           width: 3px;
           height: 3px;
           border-radius: 50%;
+
           background: var(--purple);
-          box-shadow: 0 0 12px var(--purple);
-          animation: particleDrift 4s ease-in-out infinite;
-          will-change: transform, opacity;
+          box-shadow: 0 0 9px var(--purple);
+
+          animation: particleDrift 5s ease-in-out infinite;
         }
 
-        .portal-particle--1 { top: 13%; left: 18%; animation-delay: -.5s; }
-        .portal-particle--2 { top: 23%; right: 13%; background: var(--blue); box-shadow: 0 0 12px var(--blue); animation-delay: -1.4s; }
-        .portal-particle--3 { right: 11%; bottom: 23%; animation-delay: -2.2s; }
-        .portal-particle--4 { left: 14%; bottom: 18%; background: var(--blue); box-shadow: 0 0 12px var(--blue); animation-delay: -.8s; }
-        .portal-particle--5 { top: 45%; left: 2%; animation-delay: -2.7s; }
-        .portal-particle--6 { top: 60%; right: 2%; background: var(--blue); box-shadow: 0 0 12px var(--blue); animation-delay: -1.9s; }
-        .portal-particle--7 { top: 7%; left: 49%; background: var(--pink); box-shadow: 0 0 12px var(--pink); animation-delay: -1.2s; }
-        .portal-particle--8 { right: 29%; bottom: 7%; animation-delay: -3s; }
+        .particle-one {
+          top: 13%;
+          left: 18%;
+          animation-delay: -.5s;
+        }
+
+        .particle-two {
+          top: 23%;
+          right: 13%;
+          background: var(--blue);
+          box-shadow: 0 0 9px var(--blue);
+          animation-delay: -1.4s;
+        }
+
+        .particle-three {
+          right: 11%;
+          bottom: 23%;
+          animation-delay: -2.2s;
+        }
+
+        .particle-four {
+          left: 14%;
+          bottom: 18%;
+          background: var(--blue);
+          box-shadow: 0 0 9px var(--blue);
+          animation-delay: -.8s;
+        }
+
+        .particle-five {
+          top: 45%;
+          left: 2%;
+          animation-delay: -2.7s;
+        }
+
+        .particle-six {
+          top: 60%;
+          right: 2%;
+          background: var(--blue);
+          box-shadow: 0 0 9px var(--blue);
+          animation-delay: -1.9s;
+        }
 
         /* HEADING */
+
         .portal-heading {
           display: flex;
           flex-direction: column;
           align-items: center;
           gap: 5px;
+
           margin: 0;
+
           font-size: clamp(28px, 6.8vw, 43px);
           font-weight: 850;
           line-height: 1.08;
           letter-spacing: -.06em;
+
           text-align: center;
-          animation: textReveal 0.6s 0.1s both;
+
+          animation: textReveal 650ms 80ms both;
         }
 
         .portal-heading-main {
           color: #fff;
-          text-shadow: 0 0 25px rgba(167, 139, 250, .1);
+          text-shadow: 0 0 22px rgba(167, 139, 250, .1);
         }
 
         .portal-heading-gradient {
           display: block;
           padding: 0 2px 5px;
+
           background: linear-gradient(
             100deg,
             #c4b5fd,
@@ -604,30 +748,38 @@ export default function Loader({ onComplete }) {
             #67e8f9 73%,
             #e0fbff
           );
+
           background-size: 200% auto;
+
           -webkit-background-clip: text;
           background-clip: text;
           -webkit-text-fill-color: transparent;
-          filter: drop-shadow(0 0 19px rgba(139, 92, 246, .2));
-          animation: headingShimmer 5s linear infinite;
+
+          animation: headingShimmer 8s linear infinite;
         }
 
         /* DESCRIPTION */
+
         .portal-description {
           max-width: 330px;
           margin: 10px 0 0;
+
           color: rgba(203, 213, 225, .68);
+
           font-size: 11px;
           line-height: 1.85;
           letter-spacing: .035em;
-          animation: textReveal 0.6s 0.15s both;
+
+          animation: textReveal 650ms 140ms both;
         }
 
-        /* PROGRESS BAR */
+        /* PROGRESS */
+
         .portal-progress {
           width: min(100%, 300px);
           margin-top: 22px;
-          animation: textReveal 0.6s 0.2s both;
+
+          animation: textReveal 650ms 200ms both;
         }
 
         .portal-progress-meta {
@@ -635,8 +787,11 @@ export default function Loader({ onComplete }) {
           align-items: center;
           justify-content: space-between;
           gap: 15px;
+
           margin-bottom: 10px;
+
           color: rgba(203, 213, 225, .56);
+
           font-size: 9px;
           font-weight: 650;
           letter-spacing: .15em;
@@ -652,6 +807,7 @@ export default function Loader({ onComplete }) {
           position: relative;
           height: 3px;
           overflow: hidden;
+
           border-radius: 10px;
           background: rgba(255, 255, 255, .09);
         }
@@ -659,15 +815,19 @@ export default function Loader({ onComplete }) {
         .portal-progress-fill {
           position: relative;
           height: 100%;
+
           border-radius: inherit;
+
           background: linear-gradient(
             90deg,
             #8b5cf6,
             #c4b5fd 42%,
             #67e8f9
           );
-          box-shadow: 0 0 14px rgba(139, 92, 246, .6);
-          transition: width .1s linear;
+
+          box-shadow: 0 0 10px rgba(139, 92, 246, .45);
+
+          transition: width 70ms linear;
         }
 
         .portal-progress-fill::after {
@@ -675,13 +835,16 @@ export default function Loader({ onComplete }) {
           position: absolute;
           top: 0;
           right: 0;
-          width: 30px;
+
+          width: 22px;
           height: 100%;
-          background: rgba(255, 255, 255, .85);
-          filter: blur(5px);
+
+          background: rgba(255, 255, 255, .75);
+          opacity: .65;
         }
 
-        /* EXIT ANIMATION */
+        /* EXIT */
+
         .portal-loader--exit {
           opacity: 0;
           visibility: hidden;
@@ -689,107 +852,217 @@ export default function Loader({ onComplete }) {
         }
 
         .portal-loader--exit .portal-layout {
-          animation: layoutExit 0.5s cubic-bezier(.7, 0, .3, 1) both;
+          animation: layoutExit 480ms cubic-bezier(.7, 0, .3, 1) both;
         }
 
         .portal-loader--exit .portal-scene {
-          animation: sceneExit 0.5s cubic-bezier(.7, 0, .3, 1) both;
+          animation: sceneExit 480ms cubic-bezier(.7, 0, .3, 1) both;
         }
 
         /* KEYFRAMES */
+
         @keyframes starFloat {
-          0%, 100% { opacity: .15; transform: translate3d(0, 0, 0) scale(.8); }
-          50% { opacity: .9; transform: translate3d(0, -10px, 0) scale(1.3); }
+          0%, 100% {
+            opacity: .2;
+            transform: translate3d(0, 0, 0) scale(.8);
+          }
+
+          50% {
+            opacity: .85;
+            transform: translate3d(0, -8px, 0) scale(1.2);
+          }
         }
 
         @keyframes gridTravel {
-          from { background-position: 0 0; }
-          to { background-position: 0 96px; }
+          from {
+            background-position: 0 0;
+          }
+
+          to {
+            background-position: 0 96px;
+          }
         }
 
         @keyframes glowBreath {
-          0%, 100% { opacity: .55; transform: scale(.92); }
-          50% { opacity: 1; transform: scale(1.08); }
+          0%, 100% {
+            opacity: .55;
+            transform: scale(.95);
+          }
+
+          50% {
+            opacity: .9;
+            transform: scale(1.04);
+          }
         }
 
         @keyframes layoutEnter {
-          from { opacity: 0; transform: translateY(12px); filter: blur(4px); }
-          to { opacity: 1; transform: translateY(0); filter: blur(0); }
+          from {
+            opacity: 0;
+            transform: translate3d(0, 12px, 0);
+          }
+
+          to {
+            opacity: 1;
+            transform: translate3d(0, 0, 0);
+          }
         }
 
         @keyframes haloPulse {
-          0%, 100% { opacity: .65; transform: scale(.92); }
-          50% { opacity: 1; transform: scale(1.08); }
+          0%, 100% {
+            opacity: .6;
+            transform: scale(.94);
+          }
+
+          50% {
+            opacity: 1;
+            transform: scale(1.05);
+          }
         }
 
         @keyframes ringBack {
-          from { transform: translate(-50%, -50%) rotateY(67deg) rotateX(12deg) rotate(0deg); }
-          to { transform: translate(-50%, -50%) rotateY(67deg) rotateX(12deg) rotate(360deg); }
+          from {
+            transform:
+              translate(-50%, -50%)
+              rotateY(67deg)
+              rotateX(12deg)
+              rotate(0deg);
+          }
+
+          to {
+            transform:
+              translate(-50%, -50%)
+              rotateY(67deg)
+              rotateX(12deg)
+              rotate(360deg);
+          }
         }
 
         @keyframes ringMiddle {
-          from { transform: translate(-50%, -50%) rotateX(68deg) rotateZ(-20deg) rotate(0deg); }
-          to { transform: translate(-50%, -50%) rotateX(68deg) rotateZ(-20deg) rotate(-360deg); }
+          from {
+            transform:
+              translate(-50%, -50%)
+              rotateX(68deg)
+              rotateZ(-20deg)
+              rotate(0deg);
+          }
+
+          to {
+            transform:
+              translate(-50%, -50%)
+              rotateX(68deg)
+              rotateZ(-20deg)
+              rotate(-360deg);
+          }
         }
 
         @keyframes ringFront {
-          from { transform: translate(-50%, -50%) rotateY(68deg) rotateX(17deg) rotate(0deg); }
-          to { transform: translate(-50%, -50%) rotateY(68deg) rotateX(17deg) rotate(360deg); }
-        }
+          from {
+            transform:
+              translate(-50%, -50%)
+              rotateY(68deg)
+              rotateX(17deg)
+              rotate(0deg);
+          }
 
-        @keyframes ringThin {
-          from { transform: translate(-50%, -50%) rotateX(75deg) rotateZ(25deg) rotate(0deg); }
-          to { transform: translate(-50%, -50%) rotateX(75deg) rotateZ(25deg) rotate(-360deg); }
+          to {
+            transform:
+              translate(-50%, -50%)
+              rotateY(68deg)
+              rotateX(17deg)
+              rotate(360deg);
+          }
         }
 
         @keyframes frameFloat {
-          0%, 100% { transform: translateY(0) translateZ(50px) rotate(-4deg); }
-          50% { transform: translateY(-7px) translateZ(60px) rotate(2deg); }
+          0%, 100% {
+            transform: translateY(0) translateZ(35px) rotate(-4deg);
+          }
+
+          50% {
+            transform: translateY(-6px) translateZ(45px) rotate(2deg);
+          }
         }
 
         @keyframes frameGradient {
-          0%, 100% { background-position: 0% 50%; }
-          50% { background-position: 100% 50%; }
+          0%, 100% {
+            background-position: 0% 50%;
+          }
+
+          50% {
+            background-position: 100% 50%;
+          }
         }
 
         @keyframes frameShine {
-          0%, 24% { transform: translateX(-130%); }
-          56%, 100% { transform: translateX(130%); }
+          0%, 28% {
+            transform: translateX(-130%);
+          }
+
+          58%, 100% {
+            transform: translateX(130%);
+          }
         }
 
         @keyframes particleDrift {
-          0%, 100% { opacity: .25; transform: translate3d(0, 0, 0) scale(.8); }
-          50% { opacity: 1; transform: translate3d(0, -10px, 0) scale(1.3); }
+          0%, 100% {
+            opacity: .25;
+            transform: translate3d(0, 0, 0) scale(.8);
+          }
+
+          50% {
+            opacity: .9;
+            transform: translate3d(0, -8px, 0) scale(1.2);
+          }
         }
 
         @keyframes textReveal {
-          from { opacity: 0; transform: translateY(8px); filter: blur(2px); }
-          to { opacity: 1; transform: translateY(0); filter: blur(0); }
+          from {
+            opacity: 0;
+            transform: translate3d(0, 8px, 0);
+          }
+
+          to {
+            opacity: 1;
+            transform: translate3d(0, 0, 0);
+          }
         }
 
         @keyframes headingShimmer {
-          from { background-position: 0% center; }
-          to { background-position: 200% center; }
+          from {
+            background-position: 0% center;
+          }
+
+          to {
+            background-position: 200% center;
+          }
         }
 
         @keyframes layoutExit {
-          to { opacity: 0; transform: translateY(-8px) scale(.98); filter: blur(4px); }
+          to {
+            opacity: 0;
+            transform: translate3d(0, -8px, 0) scale(.99);
+          }
         }
 
         @keyframes sceneExit {
-          to { opacity: 0; transform: scale(1.05); filter: blur(4px); }
+          to {
+            opacity: 0;
+            transform: scale(1.035);
+          }
         }
 
-        /* SMALL SCREENS */
+        /* MOBILE */
+
         @media (max-width: 480px) {
           .portal-layout {
             width: calc(100% - 28px);
-            padding-top: 15px;
-            padding-bottom: 48px;
+            padding-top: 16px;
+            padding-bottom: 22px;
           }
 
           .portal-scene {
-            width: min(75vw, 270px);
+            width: min(75vw, 32vh, 270px);
+            min-width: 190px;
           }
 
           .portal-heading {
@@ -807,35 +1080,90 @@ export default function Loader({ onComplete }) {
           }
         }
 
-        /* REDUCED MOTION ACCESSIBILITY */
+        /* SHORT SCREENS */
+
+        @media (max-height: 650px) {
+          .portal-layout {
+            justify-content: flex-start;
+            padding-top: 12px;
+            padding-bottom: 16px;
+          }
+
+          .portal-top-label {
+            margin-bottom: 0;
+            font-size: 8px;
+          }
+
+          .portal-scene {
+            width: min(54vw, 230px);
+            min-width: 165px;
+          }
+
+          .portal-progress {
+            margin-top: 14px;
+          }
+
+          .portal-description {
+            margin-top: 7px;
+          }
+        }
+
+        /* LOW-END / SMALL DEVICES */
+
+        @media (max-width: 600px), (max-height: 600px) {
+          .portal-ring--back {
+            animation-duration: 20s;
+          }
+
+          .portal-ring--middle {
+            animation-duration: 18s;
+          }
+
+          .portal-ring--front {
+            animation-duration: 16s;
+          }
+
+          .portal-grid {
+            opacity: .45;
+            animation-duration: 22s;
+          }
+
+          .portal-glow {
+            animation-duration: 8s;
+          }
+        }
+
+        /* REDUCED MOTION */
+
         @media (prefers-reduced-motion: reduce) {
           .portal-loader *,
           .portal-loader *::before,
           .portal-loader *::after {
             animation-duration: .01ms !important;
             animation-iteration-count: 1 !important;
+            transition-duration: .01ms !important;
             scroll-behavior: auto !important;
           }
         }
       `}</style>
 
-      {/* BACKGROUND EFFECTS */}
+      {/* BACKGROUND */}
       <div className="portal-backdrop" />
       <div className="portal-glow" />
       <div className="portal-grid" />
 
-      {/* STAR PARTICLES */}
+      {/* STARS */}
       <div className="portal-stars" aria-hidden="true">
-        {Array.from({ length: 34 }, (_, index) => (
+        {stars.map((star) => (
           <span
-            key={index}
+            key={star.id}
             className="portal-star"
             style={{
-              left: `${(index * 37 + 7) % 100}%`,
-              top: `${(index * 53 + 11) % 100}%`,
-              "--time": `${3 + (index % 5)}s`,
-              "--delay": `${-(index % 7)}s`,
-              opacity: 0.25 + (index % 5) * 0.12,
+              left: star.left,
+              top: star.top,
+              "--time": star.time,
+              "--delay": star.delay,
+              opacity: star.opacity,
             }}
           />
         ))}
@@ -847,7 +1175,7 @@ export default function Loader({ onComplete }) {
           <span>Entering My Digital World</span>
         </div>
 
-        {/* 3D PROFILE PORTAL */}
+        {/* PORTAL */}
         <div className="portal-scene">
           <div className="portal-halo" />
 
@@ -863,28 +1191,28 @@ export default function Loader({ onComplete }) {
             <span className="portal-ring-light" />
           </div>
 
-          <div className="portal-ring portal-ring--thin">
-            <span className="portal-ring-light portal-ring-light--purple" />
-          </div>
-
           <span className="portal-corner portal-corner--tl" />
           <span className="portal-corner portal-corner--tr" />
           <span className="portal-corner portal-corner--bl" />
           <span className="portal-corner portal-corner--br" />
 
-          {Array.from({ length: 8 }, (_, index) => (
+          {particles.map((particle) => (
             <span
-              key={index}
-              className={`portal-particle portal-particle--${index + 1}`}
+              key={particle.className}
+              className={`portal-particle ${particle.className}`}
             />
           ))}
 
+          {/* PROFILE IMAGE */}
           <div className="portal-frame">
             <div className="portal-frame-inner">
               <img
                 src="/image%20copy.png"
-                alt="My profile"
+                alt="Hassan Ali"
                 draggable="false"
+                loading="eager"
+                decoding="async"
+                fetchPriority="high"
                 onError={(event) => {
                   event.currentTarget.style.opacity = "0";
                 }}
@@ -911,7 +1239,7 @@ export default function Loader({ onComplete }) {
           Explore my work in modern web development, creative design, and innovation.
         </p>
 
-        {/* LOADING PROGRESS */}
+        {/* PROGRESS */}
         <div className="portal-progress">
           <div className="portal-progress-meta">
             <span>

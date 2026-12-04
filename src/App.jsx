@@ -26,6 +26,12 @@ const routeSections = {
   "/contact": "contact",
 };
 
+const prefersReducedMotion = () =>
+  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+
+const getScrollBehavior = () =>
+  prefersReducedMotion() ? "auto" : "smooth";
+
 export default function App() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -35,87 +41,87 @@ export default function App() {
 
   const [isLight, setIsLight] = useState(() => {
     try {
-      return (
-        localStorage.getItem("portfolio-theme") === "light"
-      );
+      return localStorage.getItem("portfolio-theme") === "light";
     } catch {
       return false;
     }
   });
 
-  // Keep the theme synchronized with Navbar.
+  // Keep the theme synchronized with Navbar without redundant state updates.
   useEffect(() => {
-    const syncTheme = () => {
-      setIsLight(
-        document.documentElement.dataset.theme === "light"
+    const syncTheme = (theme) => {
+      const nextIsLight = theme === "light";
+      setIsLight((current) =>
+        current === nextIsLight ? current : nextIsLight
       );
     };
 
-    const savedTheme = (() => {
-      try {
-        return localStorage.getItem("portfolio-theme");
-      } catch {
-        return null;
-      }
-    })();
+    const handleThemeChange = (event) => {
+      syncTheme(
+        event.detail?.theme || document.documentElement.dataset.theme
+      );
+    };
 
-    const theme =
-      savedTheme ||
-      document.documentElement.dataset.theme ||
-      "dark";
+    let savedTheme = null;
 
-    document.documentElement.dataset.theme = theme;
-    setIsLight(theme === "light");
+    try {
+      savedTheme = localStorage.getItem("portfolio-theme");
+    } catch {
+      // Theme storage may be unavailable in private or restricted contexts.
+    }
 
-    window.addEventListener("portfolio-theme-change", syncTheme);
+    const initialTheme =
+      savedTheme || document.documentElement.dataset.theme || "dark";
+
+    document.documentElement.dataset.theme = initialTheme;
+    syncTheme(initialTheme);
+
+    window.addEventListener("portfolio-theme-change", handleThemeChange);
 
     return () => {
       window.removeEventListener(
         "portfolio-theme-change",
-        syncTheme
+        handleThemeChange
       );
     };
   }, []);
 
-  // Update Back-to-Top visibility while scrolling.
+  // Keep the Back-to-Top state in sync with scrolling, at most once per frame.
   useEffect(() => {
+    let frameId = 0;
     let ticking = false;
+
+    const updateVisibility = () => {
+      setShowBackToTop((current) => {
+        const next = window.scrollY > 400;
+        return current === next ? current : next;
+      });
+      ticking = false;
+    };
 
     const handleScroll = () => {
       if (ticking) return;
 
       ticking = true;
-
-      window.requestAnimationFrame(() => {
-        setShowBackToTop(window.scrollY > 400);
-        ticking = false;
-      });
+      frameId = window.requestAnimationFrame(updateVisibility);
     };
 
-    handleScroll();
-
-    window.addEventListener("scroll", handleScroll, {
-      passive: true,
-    });
+    updateVisibility();
+    window.addEventListener("scroll", handleScroll, { passive: true });
 
     return () => {
       window.removeEventListener("scroll", handleScroll);
+      if (frameId) window.cancelAnimationFrame(frameId);
     };
   }, []);
 
-  // Scroll to the top.
   const scrollToTop = useCallback(() => {
     window.scrollTo({
       top: 0,
-      behavior: window.matchMedia(
-        "(prefers-reduced-motion: reduce)"
-      ).matches
-        ? "auto"
-        : "smooth",
+      behavior: getScrollBehavior(),
     });
   }, []);
 
-  // Mark the application as loaded when Loader finishes.
   const handleLoaderComplete = useCallback(() => {
     setIsLoaded(true);
   }, []);
@@ -133,31 +139,32 @@ export default function App() {
         navigate(path);
       }
 
-      const scrollToSection = () => {
-        const target = document.getElementById(
-          normalizedSection || "home"
-        );
+      let firstFrame = 0;
+      let secondFrame = 0;
 
-        if (target) {
-          target.scrollIntoView({
-            behavior: window.matchMedia(
-              "(prefers-reduced-motion: reduce)"
-            ).matches
-              ? "auto"
-              : "smooth",
-            block: "start",
-          });
-        } else {
-          window.scrollTo({
-            top: 0,
-            behavior: "auto",
-          });
-        }
-      };
+      firstFrame = window.requestAnimationFrame(() => {
+        secondFrame = window.requestAnimationFrame(() => {
+          const target = document.getElementById(
+            normalizedSection || "home"
+          );
 
-      window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(scrollToSection);
+          if (target) {
+            target.scrollIntoView({
+              behavior: getScrollBehavior(),
+              block: "start",
+            });
+          } else {
+            window.scrollTo({ top: 0, behavior: "auto" });
+          }
+        });
       });
+
+      // The callback is intentionally self-contained; navigation remains
+      // compatible with Navbar's existing useNavigate-based flow.
+      return () => {
+        window.cancelAnimationFrame(firstFrame);
+        window.cancelAnimationFrame(secondFrame);
+      };
     },
     [location.pathname, navigate]
   );
@@ -165,12 +172,11 @@ export default function App() {
   // Handle direct URLs and browser Back/Forward navigation.
   useEffect(() => {
     const section = routeSections[location.pathname];
-
     if (!section) return;
 
     let cancelled = false;
     let attempts = 0;
-    let timeoutId;
+    let timeoutId = null;
 
     const scrollToRoute = () => {
       if (cancelled) return;
@@ -185,7 +191,7 @@ export default function App() {
         return;
       }
 
-      // Allow the page and its sections to finish mounting.
+      // Allow route content to mount before retrying.
       if (attempts < 20) {
         attempts += 1;
         timeoutId = window.setTimeout(scrollToRoute, 50);
@@ -200,7 +206,7 @@ export default function App() {
 
     return () => {
       cancelled = true;
-      window.clearTimeout(timeoutId);
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
     };
   }, [location.pathname, isLoaded]);
 
@@ -246,6 +252,7 @@ export default function App() {
 
         .portfolio-shell {
           min-height: 100vh;
+          min-height: 100dvh;
           background-color: #080b14;
           opacity: 0;
           visibility: hidden;
@@ -351,9 +358,7 @@ export default function App() {
         }
       `}</style>
 
-      {!isLoaded && (
-        <Loader onComplete={handleLoaderComplete} />
-      )}
+      {!isLoaded && <Loader onComplete={handleLoaderComplete} />}
 
       <div
         data-theme={isLight ? "light" : "dark"}
@@ -425,7 +430,7 @@ export default function App() {
           <Footer />
         </div>
 
-        {/* Back to top - Same size and style across mobile & desktop */}
+        {/* Back to top */}
         <button
           type="button"
           onClick={scrollToTop}
@@ -453,6 +458,7 @@ export default function App() {
             className="relative transition-transform duration-200 group-hover:-translate-y-0.5"
           />
         </button>
+
         <Chatbot />
       </div>
     </>

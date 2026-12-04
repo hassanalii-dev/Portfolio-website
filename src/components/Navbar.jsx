@@ -14,7 +14,9 @@ const navLinks = [
 ];
 
 const DESKTOP_QUERY = "(min-width: 768px)";
-const MENU_DURATION = 550;
+const MENU_DURATION = 700;
+
+const SMOOTH_EASING = "cubic-bezier(0.16, 1, 0.3, 1)";
 
 function getInitialTheme() {
   if (typeof document === "undefined") return false;
@@ -52,7 +54,7 @@ function ThemeToggle({ isLight, onToggle, mobile = false }) {
       <Sun
         size={19}
         strokeWidth={1.8}
-        className={`absolute transition-[transform,opacity] duration-300 ${
+        className={`absolute transition-[transform,opacity] duration-400 ${
           isLight
             ? "rotate-0 scale-100 opacity-100"
             : "-rotate-180 scale-50 opacity-0"
@@ -62,7 +64,7 @@ function ThemeToggle({ isLight, onToggle, mobile = false }) {
       <Moon
         size={19}
         strokeWidth={1.8}
-        className={`absolute transition-[transform,opacity] duration-300 ${
+        className={`absolute transition-[transform,opacity] duration-400 ${
           isLight
             ? "rotate-180 scale-50 opacity-0"
             : "rotate-0 scale-100 opacity-100"
@@ -81,14 +83,13 @@ export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [isLight, setIsLight] = useState(getInitialTheme);
+  const [reduceMotion, setReduceMotion] = useState(false);
 
   const menuOpenRef = useRef(false);
   const scrollFrameRef = useRef(0);
   const themeRef = useRef(isLight);
 
-  // Detect reduced-motion preference.
-  const [reduceMotion, setReduceMotion] = useState(false);
-
+  // Reduced motion preference.
   useEffect(() => {
     const media = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
@@ -113,11 +114,9 @@ export default function Navbar() {
     };
   }, []);
 
-  // Lightweight navbar entrance.
+  // Navbar entrance.
   useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      setMounted(true);
-    });
+    const frame = requestAnimationFrame(() => setMounted(true));
 
     return () => cancelAnimationFrame(frame);
   }, []);
@@ -194,7 +193,7 @@ export default function Navbar() {
     setMenuOpen(true);
   }, []);
 
-  // Close immediately; CSS handles the reverse animation.
+  // Close with reverse curtain animation.
   const closeMenu = useCallback(() => {
     if (!menuOpenRef.current) return;
 
@@ -285,7 +284,7 @@ export default function Navbar() {
     };
   }, [location.pathname]);
 
-  // Update active link and close menu after navigation.
+  // Active link and route changes.
   useEffect(() => {
     const currentLink = navLinks.find(
       (link) => link.href === location.pathname
@@ -295,12 +294,10 @@ export default function Navbar() {
     closeMenu();
   }, [location.pathname, closeMenu]);
 
-  // Escape key and desktop breakpoint.
+  // Escape and desktop breakpoint.
   useEffect(() => {
     const handleKeyDown = (event) => {
-      if (event.key === "Escape") {
-        closeMenu();
-      }
+      if (event.key === "Escape") closeMenu();
     };
 
     const desktopMedia = window.matchMedia(DESKTOP_QUERY);
@@ -331,7 +328,7 @@ export default function Navbar() {
     };
   }, [closeMenu]);
 
-  // Lock background scroll while mobile menu is open.
+  // Prevent background scrolling while menu is open.
   useEffect(() => {
     if (!menuOpen) return undefined;
 
@@ -344,26 +341,30 @@ export default function Navbar() {
     };
   }, [menuOpen]);
 
-  const menuTransition = reduceMotion
+  const curtainTransition = reduceMotion
     ? "none"
-    : `clip-path ${MENU_DURATION}ms cubic-bezier(0.76, 0, 0.24, 1)`;
+    : `clip-path ${MENU_DURATION}ms ${SMOOTH_EASING}`;
+
+  const itemTransition = reduceMotion
+    ? "none"
+    : `transform 550ms ${SMOOTH_EASING}, opacity 450ms ${SMOOTH_EASING}`;
 
   return (
     <>
       <style>
         {`
-          @supports (height: 100dvh) {
-            #mobile-navigation {
-              max-height: calc(100dvh - 76px);
-            }
-          }
-
           @media (prefers-reduced-motion: reduce) {
             #mobile-navigation,
             #mobile-navigation-backdrop,
             #mobile-navigation button {
               transition-duration: 0.01ms !important;
               scroll-behavior: auto !important;
+            }
+          }
+
+          @supports (height: 100dvh) {
+            #mobile-navigation {
+              max-height: calc(100dvh - 76px);
             }
           }
         `}
@@ -506,7 +507,7 @@ export default function Navbar() {
             >
               <span className="relative flex h-6 w-6 items-center justify-center">
                 <span
-                  className={`absolute h-[2px] w-[22px] rounded-full bg-current transition-[transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  className={`absolute h-[2px] w-[22px] rounded-full bg-current transition-transform duration-400 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                     menuOpen
                       ? "translate-y-0 rotate-45"
                       : "-translate-y-[7px] rotate-0"
@@ -514,7 +515,7 @@ export default function Navbar() {
                 />
 
                 <span
-                  className={`absolute h-[2px] w-[22px] rounded-full bg-current transition-[transform,opacity] duration-200 ${
+                  className={`absolute h-[2px] w-[22px] rounded-full bg-current transition-[transform,opacity] duration-300 ${
                     menuOpen
                       ? "scale-x-0 opacity-0"
                       : "scale-x-100 opacity-100"
@@ -522,7 +523,7 @@ export default function Navbar() {
                 />
 
                 <span
-                  className={`absolute h-[2px] w-[22px] rounded-full bg-current transition-[transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  className={`absolute h-[2px] w-[22px] rounded-full bg-current transition-transform duration-400 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                     menuOpen
                       ? "translate-y-0 -rotate-45"
                       : "translate-y-[7px] rotate-0"
@@ -548,15 +549,13 @@ export default function Navbar() {
             : "pointer-events-none opacity-0"
         }`}
         style={{
-          transition: reduceMotion
-            ? "none"
-            : "opacity 300ms ease",
+          transition: reduceMotion ? "none" : "opacity 400ms ease",
           backdropFilter: menuOpen ? "blur(2px)" : "none",
           WebkitBackdropFilter: menuOpen ? "blur(2px)" : "none",
         }}
       />
 
-      {/* Mobile Curtain Menu - Always Mounted */}
+      {/* Mobile Curtain Navigation */}
       <nav
         id="mobile-navigation"
         aria-label="Mobile navigation"
@@ -572,12 +571,12 @@ export default function Navbar() {
         }`}
         style={{
           clipPath: menuOpen
-            ? "inset(0 0 0 0)"
-            : "inset(0 0 100% 0)",
+            ? "inset(0% 0% 0% 0% round 0px 0px 16px 16px)"
+            : "inset(0% 0% 100% 0% round 0px 0px 16px 16px)",
           WebkitClipPath: menuOpen
-            ? "inset(0 0 0 0)"
-            : "inset(0 0 100% 0)",
-          transition: menuTransition,
+            ? "inset(0% 0% 0% 0% round 0px 0px 16px 16px)"
+            : "inset(0% 0% 100% 0% round 0px 0px 16px 16px)",
+          transition: curtainTransition,
           willChange: menuOpen ? "clip-path" : "auto",
         }}
       >
@@ -594,10 +593,10 @@ export default function Navbar() {
                   tabIndex={menuOpen ? 0 : -1}
                   onClick={() => handleNavigation(link)}
                   aria-current={isActive ? "page" : undefined}
-                  className={`group flex min-h-[50px] w-full items-center justify-between rounded-xl border px-5 py-1 text-left text-sm font-medium transition-[transform,opacity,background-color,border-color,color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  className={`group flex min-h-[50px] w-full items-center justify-between rounded-xl border px-5 py-1 text-left text-sm font-medium ${
                     menuOpen
                       ? "translate-y-0 opacity-100"
-                      : "-translate-y-2 opacity-0"
+                      : "translate-y-3 opacity-0"
                   } ${
                     isActive
                       ? isLight
@@ -608,10 +607,11 @@ export default function Navbar() {
                         : "border-transparent text-slate-300 hover:border-white/10 hover:bg-white/[0.05] hover:text-white"
                   }`}
                   style={{
+                    transition: itemTransition,
                     transitionDelay: reduceMotion
                       ? "0ms"
                       : menuOpen
-                        ? `${Math.min(70 + index * 35, 260)}ms`
+                        ? `${80 + index * 45}ms`
                         : "0ms",
                   }}
                 >
@@ -626,14 +626,14 @@ export default function Navbar() {
                       }`}
                     />
 
-                    <span className="transition-transform duration-200 group-hover:translate-x-1">
+                    <span className="transition-transform duration-300 group-hover:translate-x-1">
                       {link.label}
                     </span>
                   </span>
 
                   <ArrowUpRight
                     size={17}
-                    className={`transition-transform duration-200 group-hover:-translate-y-1 group-hover:translate-x-1 ${
+                    className={`transition-transform duration-300 group-hover:-translate-y-1 group-hover:translate-x-1 ${
                       isActive
                         ? "text-cyan-500"
                         : isLight
@@ -651,16 +651,17 @@ export default function Navbar() {
             type="button"
             tabIndex={menuOpen ? 0 : -1}
             onClick={() => handleNavigation(navLinks[6])}
-            className={`group mt-4 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 via-purple-500 to-cyan-500 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-500/20 transition-[transform,opacity,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:shadow-indigo-500/30 active:scale-[0.98] ${
+            className={`group mt-4 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 via-purple-500 to-cyan-500 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-500/20 ${
               menuOpen
                 ? "translate-y-0 opacity-100"
-                : "-translate-y-2 opacity-0"
+                : "translate-y-3 opacity-0"
             }`}
             style={{
+              transition: itemTransition,
               transitionDelay: reduceMotion
                 ? "0ms"
                 : menuOpen
-                  ? "300ms"
+                  ? "390ms"
                   : "0ms",
             }}
           >
@@ -668,7 +669,7 @@ export default function Navbar() {
 
             <ArrowUpRight
               size={18}
-              className="transition-transform duration-200 group-hover:-translate-y-1 group-hover:translate-x-1"
+              className="transition-transform duration-300 group-hover:-translate-y-1 group-hover:translate-x-1"
             />
           </button>
         </div>

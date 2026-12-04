@@ -6,35 +6,23 @@ export default function Footer() {
   );
 
   useEffect(() => {
-    const updateTheme = (event) => {
-      const theme =
-        event.detail?.theme ||
-        document.documentElement.dataset.theme;
+    const root = document.documentElement;
 
-      setIsLight(theme === "light");
+    // Keep the footer synchronized with theme changes from the app.
+    const updateTheme = () => {
+      setIsLight(root.dataset.theme === "light");
     };
 
-    window.addEventListener(
-      "portfolio-theme-change",
-      updateTheme
-    );
+    updateTheme();
 
-    const themeObserver = new MutationObserver(() => {
-      setIsLight(
-        document.documentElement.dataset.theme === "light"
-      );
-    });
+    const themeObserver = new MutationObserver(updateTheme);
 
-    themeObserver.observe(document.documentElement, {
+    themeObserver.observe(root, {
       attributes: true,
       attributeFilter: ["data-theme"],
     });
 
     return () => {
-      window.removeEventListener(
-        "portfolio-theme-change",
-        updateTheme
-      );
       themeObserver.disconnect();
     };
   }, []);
