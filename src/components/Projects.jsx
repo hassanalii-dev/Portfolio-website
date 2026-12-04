@@ -10,7 +10,6 @@ import {
 } from "lucide-react";
 
 const navThemeEvent = "portfolio-theme-change";
-const themeMediaQuery = "(prefers-reduced-motion: reduce)";
 
 const projectsList = [
   {
@@ -87,9 +86,6 @@ const projectsList = [
   },
 ];
 
-const featuredProjects = projectsList.slice(0, 3);
-const extraProjects = projectsList.slice(3);
-
 function ProjectCard({ project, isLight }) {
   const theme = isLight
     ? {
@@ -139,12 +135,10 @@ function ProjectCard({ project, isLight }) {
             src={project.image}
             alt={project.imageAlt}
             loading="lazy"
-            decoding="async"
-            fetchPriority="low"
             onError={(event) => {
-              event.currentTarget.hidden = true;
+              event.currentTarget.style.opacity = "0";
             }}
-            className="h-full w-full object-cover object-center transition-[transform,filter] duration-300"
+            className="h-full w-full object-cover object-center transition-[filter] duration-300 group-hover:brightness-110"
           />
         </div>
 
@@ -153,7 +147,7 @@ function ProjectCard({ project, isLight }) {
           className={`pointer-events-none absolute inset-0 z-10 ${theme.imageOverlay}`}
         />
 
-        <span className="absolute bottom-3 left-3 z-20 inline-flex items-center gap-1.5 rounded-full border border-emerald-400/20 bg-slate-950/75 px-3 py-1.5 text-[10px] font-medium uppercase tracking-wider text-emerald-300 sm:bottom-4 sm:left-4 sm:text-[11px]">
+        <span className="absolute bottom-3 left-3 z-20 inline-flex items-center gap-1.5 rounded-full border border-emerald-400/20 bg-slate-950/75 px-3 py-1.5 text-[10px] font-medium uppercase tracking-wider text-emerald-300 backdrop-blur-md sm:bottom-4 sm:left-4 sm:text-[11px]">
           <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
           {project.status}
         </span>
@@ -222,38 +216,34 @@ function ProjectCard({ project, isLight }) {
 export default function Projects() {
   const sectionRef = useRef(null);
   const extraProjectsRef = useRef(null);
-  const heightFrameRef = useRef(0);
 
   const [isVisible, setIsVisible] = useState(false);
   const [showAllProjects, setShowAllProjects] = useState(false);
   const [extraHeight, setExtraHeight] = useState(0);
   const [reduceMotion, setReduceMotion] = useState(false);
+
   const [isLight, setIsLight] = useState(
-    () =>
-      typeof document !== "undefined" &&
-      document.documentElement.dataset.theme === "light"
+    () => document.documentElement.dataset.theme === "light"
   );
 
-  // Keep the section theme in sync without triggering duplicate renders.
+  // Synchronize with the global Navbar theme toggle.
   useEffect(() => {
-    const applyTheme = (themeValue) => {
-      const nextIsLight = themeValue === "light";
-      setIsLight((previous) =>
-        previous === nextIsLight ? previous : nextIsLight
-      );
-    };
-
     const updateTheme = (event) => {
-      applyTheme(
-        event.detail?.theme || document.documentElement.dataset.theme
-      );
-    };
+      const theme =
+        event.detail?.theme ||
+        document.documentElement.dataset.theme;
 
-    const themeObserver = new MutationObserver(() => {
-      applyTheme(document.documentElement.dataset.theme);
-    });
+      setIsLight(theme === "light");
+    };
 
     window.addEventListener(navThemeEvent, updateTheme);
+
+    const themeObserver = new MutationObserver(() => {
+      setIsLight(
+        document.documentElement.dataset.theme === "light"
+      );
+    });
+
     themeObserver.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["data-theme"],
@@ -265,13 +255,13 @@ export default function Projects() {
     };
   }, []);
 
-  // Respect the device's reduced-motion preference.
   useEffect(() => {
-    const mediaQuery = window.matchMedia(themeMediaQuery);
+    const mediaQuery = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    );
+
     const updateMotionPreference = () => {
-      setReduceMotion((previous) =>
-        previous === mediaQuery.matches ? previous : mediaQuery.matches
-      );
+      setReduceMotion(mediaQuery.matches);
     };
 
     updateMotionPreference();
@@ -282,7 +272,6 @@ export default function Projects() {
     };
   }, []);
 
-  // Reveal the section only when it approaches the viewport.
   useEffect(() => {
     const section = sectionRef.current;
     if (!section) return;
@@ -296,106 +285,80 @@ export default function Projects() {
       ([entry]) => {
         if (entry.isIntersecting) {
           setIsVisible(true);
-          observer.disconnect();
+          observer.unobserve(entry.target);
         }
       },
       {
-        threshold: 0.05,
-        rootMargin: "0px 0px 80px 0px",
+        threshold: 0.08,
+        rootMargin: "0px 0px -30px 0px",
       }
     );
 
     observer.observe(section);
+
     return () => observer.disconnect();
   }, [reduceMotion]);
 
-  // Measure expanded content only when necessary; avoid redundant state updates.
   useEffect(() => {
     const element = extraProjectsRef.current;
     if (!element) return;
 
     const updateHeight = () => {
-      if (heightFrameRef.current) {
-        cancelAnimationFrame(heightFrameRef.current);
-      }
-
-      heightFrameRef.current = requestAnimationFrame(() => {
-        heightFrameRef.current = 0;
-        const nextHeight = element.scrollHeight;
-        setExtraHeight((previous) =>
-          previous === nextHeight ? previous : nextHeight
-        );
-      });
+      setExtraHeight(element.scrollHeight);
     };
 
     updateHeight();
 
-    let resizeObserver;
     if ("ResizeObserver" in window) {
-      resizeObserver = new ResizeObserver(updateHeight);
+      const resizeObserver = new ResizeObserver(updateHeight);
       resizeObserver.observe(element);
-    } else {
-      window.addEventListener("resize", updateHeight, { passive: true });
+
+      return () => resizeObserver.disconnect();
     }
 
-    return () => {
-      if (heightFrameRef.current) {
-        cancelAnimationFrame(heightFrameRef.current);
-        heightFrameRef.current = 0;
-      }
+    window.addEventListener("resize", updateHeight);
 
-      resizeObserver?.disconnect();
-      window.removeEventListener("resize", updateHeight);
-    };
+    return () => window.removeEventListener("resize", updateHeight);
   }, []);
 
   useEffect(() => {
     const element = extraProjectsRef.current;
     if (!element) return;
 
-    if (heightFrameRef.current) {
-      cancelAnimationFrame(heightFrameRef.current);
-    }
-
-    heightFrameRef.current = requestAnimationFrame(() => {
-      heightFrameRef.current = 0;
-      const nextHeight = element.scrollHeight;
-      setExtraHeight((previous) =>
-        previous === nextHeight ? previous : nextHeight
-      );
+    const frame = requestAnimationFrame(() => {
+      setExtraHeight(element.scrollHeight);
     });
 
-    return () => {
-      if (heightFrameRef.current) {
-        cancelAnimationFrame(heightFrameRef.current);
-        heightFrameRef.current = 0;
-      }
-    };
+    return () => cancelAnimationFrame(frame);
   }, [showAllProjects]);
 
   const handleToggleProjects = () => {
     setShowAllProjects((previous) => !previous);
   };
 
-  const revealStyle = (index) => {
-    const delay = 80 + index * 55;
+  const extraProjects = projectsList.slice(3);
 
-    return {
-      opacity: isVisible ? 1 : 0,
-      transform: isVisible
-        ? "translate3d(0, 0, 0)"
-        : "translate3d(0, 12px, 0)",
-      transition: reduceMotion
-        ? "none"
-        : `opacity 420ms ease ${delay}ms, transform 420ms ease ${delay}ms`,
-    };
-  };
+  const revealStyle = (index, extra = false) => ({
+    opacity: isVisible ? 1 : 0,
+    transform: isVisible
+      ? "translate3d(0, 0, 0) scale(1)"
+      : "translate3d(0, 15px, 0) scale(0.96)",
+    transition: reduceMotion
+      ? "none"
+      : `opacity 500ms ease ${
+          extra ? 50 + index * 60 : 100 + index * 60
+        }ms,
+         transform 500ms ease ${
+           extra ? 50 + index * 60 : 100 + index * 60
+         }ms`,
+  });
 
   const theme = isLight
     ? {
         heading: "text-slate-900",
         description: "text-slate-600",
-        label: "border-indigo-200 bg-indigo-50 text-indigo-700",
+        label:
+          "border-indigo-200 bg-indigo-50 text-indigo-700",
         line: "via-indigo-400",
         button:
           "border-indigo-200 bg-gradient-to-r from-indigo-50 to-cyan-50 text-indigo-700 hover:border-cyan-300 hover:from-indigo-100 hover:to-cyan-100 hover:text-indigo-900",
@@ -403,7 +366,8 @@ export default function Projects() {
     : {
         heading: "text-white",
         description: "text-slate-400",
-        label: "border-indigo-400/20 bg-indigo-400/[0.07] text-indigo-300",
+        label:
+          "border-indigo-400/20 bg-indigo-400/[0.07] text-indigo-300",
         line: "via-indigo-400",
         button:
           "border-indigo-400/25 bg-gradient-to-r from-indigo-500/10 to-cyan-500/10 text-indigo-200 hover:border-cyan-400/40 hover:from-indigo-500/20 hover:to-cyan-500/20 hover:text-white",
@@ -419,14 +383,14 @@ export default function Projects() {
     >
       <div
         aria-hidden="true"
-        className={`projects-glow pointer-events-none absolute left-1/2 top-24 -z-10 h-56 w-56 -translate-x-1/2 rounded-full blur-[90px] sm:top-32 sm:h-72 sm:w-72 sm:blur-[110px] ${
+        className={`pointer-events-none absolute left-1/2 top-24 -z-10 h-56 w-56 -translate-x-1/2 rounded-full blur-[90px] sm:top-32 sm:h-72 sm:w-72 sm:blur-[110px] ${
           isLight ? "bg-indigo-400/[0.10]" : "bg-indigo-600/[0.08]"
         }`}
       />
 
       <div
         aria-hidden="true"
-        className={`projects-glow pointer-events-none absolute -right-24 bottom-10 -z-10 h-56 w-56 rounded-full blur-[90px] sm:h-72 sm:w-72 ${
+        className={`pointer-events-none absolute -right-24 bottom-10 -z-10 h-56 w-56 rounded-full blur-[90px] sm:h-72 sm:w-72 ${
           isLight ? "bg-cyan-400/[0.08]" : "bg-cyan-500/[0.05]"
         }`}
       />
@@ -437,10 +401,10 @@ export default function Projects() {
             opacity: isVisible ? 1 : 0,
             transform: isVisible
               ? "translate3d(0, 0, 0)"
-              : "translate3d(0, 12px, 0)",
+              : "translate3d(0, 15px, 0)",
             transition: reduceMotion
               ? "none"
-              : "opacity 420ms ease, transform 420ms ease",
+              : "opacity 500ms ease, transform 500ms ease",
           }}
           className="mx-auto mb-10 max-w-2xl text-center sm:mb-14 md:mb-16"
         >
@@ -473,7 +437,7 @@ export default function Projects() {
 
         {/* First three projects */}
         <div className="mx-auto grid w-full max-w-[1250px] grid-cols-1 items-stretch gap-5 min-[560px]:grid-cols-2 sm:gap-6 lg:grid-cols-3">
-          {featuredProjects.map((project, index) => (
+          {projectsList.slice(0, 3).map((project, index) => (
             <div
               key={project.number}
               className="project-reveal min-w-0"
@@ -484,7 +448,7 @@ export default function Projects() {
           ))}
         </div>
 
-        {/* Extra projects with a measured, smooth height transition */}
+        {/* Extra projects with smooth height and reveal animation */}
         <div
           id="extra-projects"
           style={{
@@ -492,7 +456,7 @@ export default function Projects() {
             opacity: showAllProjects ? 1 : 0,
             transition: reduceMotion
               ? "none"
-              : "height 360ms ease, opacity 240ms ease",
+              : "height 400ms ease, opacity 300ms ease",
           }}
           className="overflow-hidden"
           aria-hidden={!showAllProjects}
@@ -509,15 +473,16 @@ export default function Projects() {
                 style={{
                   opacity: showAllProjects ? 1 : 0,
                   transform: showAllProjects
-                    ? "translate3d(0, 0, 0)"
-                    : "translate3d(0, 10px, 0)",
+                    ? "translate3d(0, 0, 0) scale(1)"
+                    : "translate3d(0, 15px, 0) scale(0.96)",
                   transition: reduceMotion
                     ? "none"
-                    : `opacity 320ms ease ${
-                        showAllProjects ? 40 + index * 45 : 0
-                      }ms, transform 320ms ease ${
-                        showAllProjects ? 40 + index * 45 : 0
-                      }ms`,
+                    : `opacity 400ms ease ${
+                        showAllProjects ? 50 + index * 60 : 0
+                      }ms,
+                       transform 400ms ease ${
+                         showAllProjects ? 50 + index * 60 : 0
+                       }ms`,
                 }}
               >
                 <ProjectCard project={project} isLight={isLight} />
@@ -532,10 +497,10 @@ export default function Projects() {
             opacity: isVisible ? 1 : 0,
             transform: isVisible
               ? "translate3d(0, 0, 0)"
-              : "translate3d(0, 12px, 0)",
+              : "translate3d(0, 15px, 0)",
             transition: reduceMotion
               ? "none"
-              : "opacity 420ms ease 160ms, transform 420ms ease 160ms",
+              : "opacity 500ms ease 200ms, transform 500ms ease 200ms",
           }}
         >
           <button
@@ -545,7 +510,9 @@ export default function Projects() {
             aria-controls="extra-projects"
             className={`group/more inline-flex min-h-12 items-center justify-center gap-2.5 rounded-xl border px-6 py-3 text-sm font-semibold transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-indigo-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 sm:px-8 ${theme.button}`}
           >
-            <span>{showAllProjects ? "Show Less" : "Show More"}</span>
+            <span>
+              {showAllProjects ? "Show Less" : "Show More"}
+            </span>
 
             {showAllProjects ? (
               <ChevronUp
@@ -566,44 +533,54 @@ export default function Projects() {
         #projects .project-reveal {
           min-width: 0;
           transform-origin: center center;
+          backface-visibility: hidden;
+          -webkit-backface-visibility: hidden;
         }
 
         #projects .project-card {
-          transform: translate3d(0, 0, 0);
+          transform: translate3d(0, 0, 0) scale(1);
           transform-origin: center center;
+          backface-visibility: hidden;
+          -webkit-backface-visibility: hidden;
           transition:
-            transform 240ms ease,
-            border-color 220ms ease,
-            background-color 220ms ease,
-            box-shadow 220ms ease;
+            transform 300ms ease,
+            border-color 250ms ease,
+            background-color 250ms ease,
+            box-shadow 250ms ease;
+          will-change: transform;
         }
 
         #projects .project-image img {
           transform: scale(1);
-          transition: transform 280ms ease, filter 220ms ease;
+          transition: transform 350ms ease;
+          will-change: transform;
         }
 
-        @media (hover: hover) and (pointer: fine) and (min-width: 640px) {
+        @media (hover: hover) and (pointer: fine) {
           #projects .project-card:hover {
-            transform: translate3d(0, -2px, 0);
+            transform: translate3d(0, -2px, 0) scale(1.015);
             border-color: rgba(129, 140, 248, 0.3);
-            box-shadow: 0 12px 30px -20px rgba(99, 102, 241, 0.24);
+            box-shadow: 0 15px 40px -20px rgba(99, 102, 241, 0.2);
+          }
+
+          #projects .project-image img:hover {
+            filter: brightness(1.1);
           }
 
           #projects .project-card:hover .project-image img {
-            transform: scale(1.035);
-            filter: brightness(1.06);
+            transform: scale(1.05);
+          }
+
+          #projects:has(.project-card) .project-card:hover {
+            background-color: ${
+              isLight ? "rgba(255, 255, 255, 0.98)" : "rgba(15, 23, 42, 0.8)"
+            };
           }
         }
 
-        @media (max-width: 639px), (hover: none), (pointer: coarse) {
-          #projects .projects-glow {
-            filter: blur(55px);
-            opacity: 0.75;
-          }
-
-          #projects .project-card {
-            box-shadow: none;
+        @media (max-width: 639px) {
+          #projects .project-card:hover {
+            transform: translate3d(0, -1px, 0) scale(1.005);
           }
         }
 
@@ -619,7 +596,7 @@ export default function Projects() {
           #projects .project-card:hover,
           #projects .project-image img,
           #projects .project-card:hover .project-image img {
-            transform: none !important;
+            transform: none;
           }
         }
       `}</style>

@@ -1,14 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 
-const stars = Array.from({ length: 34 }, (_, index) => ({
-  id: index,
-  left: `${(index * 37 + 7) % 100}%`,
-  top: `${(index * 53 + 11) % 100}%`,
-  time: `${3 + (index % 5)}s`,
-  delay: `${-(index % 7)}s`,
-  opacity: 0.25 + (index % 5) * 0.12,
-}));
-
 export default function Loader({ onComplete }) {
   const [progress, setProgress] = useState(0);
   const [leaving, setLeaving] = useState(false);
@@ -19,7 +10,6 @@ export default function Loader({ onComplete }) {
   });
 
   const callbackRef = useRef(onComplete);
-  const themeRef = useRef(isLight);
 
   useEffect(() => {
     callbackRef.current = onComplete;
@@ -28,13 +18,9 @@ export default function Loader({ onComplete }) {
   // Sync loader with the website's current theme.
   useEffect(() => {
     const syncTheme = () => {
-      const nextTheme =
-        document.documentElement.dataset.theme === "light";
-
-      if (themeRef.current !== nextTheme) {
-        themeRef.current = nextTheme;
-        setIsLight(nextTheme);
-      }
+      setIsLight(
+        document.documentElement.dataset.theme === "light"
+      );
     };
 
     syncTheme();
@@ -64,10 +50,7 @@ export default function Loader({ onComplete }) {
     let finishTimer;
 
     const started = performance.now();
-    const reduceMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
-    const duration = reduceMotion ? 900 : 2800;
+    const duration = 2800;
 
     const tick = (now) => {
       const ratio = Math.min((now - started) / duration, 1);
@@ -86,7 +69,7 @@ export default function Loader({ onComplete }) {
         // Exit animation complete honay par loader remove.
         finishTimer = setTimeout(() => {
           callbackRef.current?.();
-        }, reduceMotion ? 80 : 500);
+        }, 500);
       }
     };
 
@@ -284,6 +267,7 @@ export default function Loader({ onComplete }) {
           box-shadow: 0 0 9px rgba(167, 139, 250, .8);
           animation: starFloat var(--time, 5s) ease-in-out infinite;
           animation-delay: var(--delay, 0s);
+          will-change: transform, opacity;
         }
 
         .portal-grid {
@@ -314,6 +298,7 @@ export default function Loader({ onComplete }) {
           );
           animation: gridTravel 10s linear infinite;
           pointer-events: none;
+          will-change: background-position;
         }
 
         .portal-glow {
@@ -330,6 +315,7 @@ export default function Loader({ onComplete }) {
           filter: blur(15px);
           animation: glowBreath 5s ease-in-out infinite;
           pointer-events: none;
+          will-change: transform, opacity;
         }
 
         /* MAIN LAYOUT */
@@ -340,7 +326,6 @@ export default function Loader({ onComplete }) {
           flex-direction: column;
           align-items: center;
           width: min(100% - 34px, 570px);
-          max-height: 100vh;
           max-height: 100dvh;
           padding: 26px 0 45px;
           overflow: visible;
@@ -386,6 +371,7 @@ export default function Loader({ onComplete }) {
           );
           filter: blur(14px);
           animation: haloPulse 4s ease-in-out infinite;
+          will-change: transform, opacity;
         }
 
         .portal-ring {
@@ -406,6 +392,7 @@ export default function Loader({ onComplete }) {
           box-shadow: 0 0 20px rgba(103, 232, 249, .06);
           transform: translate(-50%, -50%) rotateY(67deg) rotateX(12deg);
           animation: ringBack 10s linear infinite;
+          will-change: transform;
         }
 
         .portal-ring--middle {
@@ -416,6 +403,7 @@ export default function Loader({ onComplete }) {
           box-shadow: 0 0 20px rgba(167, 139, 250, .08);
           transform: translate(-50%, -50%) rotateX(68deg) rotateZ(-20deg);
           animation: ringMiddle 9s linear infinite;
+          will-change: transform;
         }
 
         .portal-ring--front {
@@ -425,6 +413,7 @@ export default function Loader({ onComplete }) {
           border-bottom-color: rgba(167, 139, 250, .8);
           transform: translate(-50%, -50%) rotateY(68deg) rotateX(17deg);
           animation: ringFront 7s linear infinite;
+          will-change: transform;
         }
 
         .portal-ring--thin {
@@ -434,6 +423,7 @@ export default function Loader({ onComplete }) {
           border-bottom-color: rgba(103, 232, 249, .55);
           transform: translate(-50%, -50%) rotateX(75deg) rotateZ(25deg);
           animation: ringThin 11s linear infinite;
+          will-change: transform;
         }
 
         .portal-ring-light {
@@ -486,6 +476,7 @@ export default function Loader({ onComplete }) {
           animation:
             frameFloat 4s ease-in-out infinite,
             frameGradient 6s linear infinite;
+          will-change: transform;
         }
 
         .portal-frame-inner {
@@ -571,6 +562,7 @@ export default function Loader({ onComplete }) {
           background: var(--purple);
           box-shadow: 0 0 12px var(--purple);
           animation: particleDrift 4s ease-in-out infinite;
+          will-change: transform, opacity;
         }
 
         .portal-particle--1 { top: 13%; left: 18%; animation-delay: -.5s; }
@@ -815,30 +807,6 @@ export default function Loader({ onComplete }) {
           }
         }
 
-        /* MOBILE / TOUCH DEVICE PERFORMANCE */
-        @media (max-width: 768px), (pointer: coarse) {
-          .portal-star,
-          .portal-grid,
-          .portal-glow,
-          .portal-particle,
-          .portal-halo,
-          .portal-ring,
-          .portal-frame,
-          .portal-frame-inner::after,
-          .portal-heading-gradient {
-            animation: none !important;
-          }
-
-          .portal-glow,
-          .portal-halo {
-            filter: blur(9px);
-          }
-
-          .portal-star:nth-child(n + 19) {
-            display: none;
-          }
-        }
-
         /* REDUCED MOTION ACCESSIBILITY */
         @media (prefers-reduced-motion: reduce) {
           .portal-loader *,
@@ -858,16 +826,16 @@ export default function Loader({ onComplete }) {
 
       {/* STAR PARTICLES */}
       <div className="portal-stars" aria-hidden="true">
-        {stars.map((star) => (
+        {Array.from({ length: 34 }, (_, index) => (
           <span
-            key={star.id}
+            key={index}
             className="portal-star"
             style={{
-              left: star.left,
-              top: star.top,
-              "--time": star.time,
-              "--delay": star.delay,
-              opacity: star.opacity,
+              left: `${(index * 37 + 7) % 100}%`,
+              top: `${(index * 53 + 11) % 100}%`,
+              "--time": `${3 + (index % 5)}s`,
+              "--delay": `${-(index % 7)}s`,
+              opacity: 0.25 + (index % 5) * 0.12,
             }}
           />
         ))}
@@ -916,7 +884,6 @@ export default function Loader({ onComplete }) {
               <img
                 src="/image%20copy.png"
                 alt="My profile"
-                decoding="async"
                 draggable="false"
                 onError={(event) => {
                   event.currentTarget.style.opacity = "0";

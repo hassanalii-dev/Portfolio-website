@@ -42,39 +42,45 @@ export default function Education() {
   const sectionRef = useRef(null);
   const [isVisible, setIsVisible] = useState(false);
   const [isLight, setIsLight] = useState(
-    () =>
-      typeof document !== "undefined" &&
-      document.documentElement.dataset.theme === "light"
+    () => document.documentElement.dataset.theme === "light"
   );
 
-  // Keep the section theme in sync without unnecessary state updates.
+  // Sync with the global Navbar theme toggle
   useEffect(() => {
-    const syncTheme = (event) => {
-      const nextTheme =
+    const updateTheme = (event) => {
+      const theme =
         event.detail?.theme ||
         document.documentElement.dataset.theme;
-      const nextIsLight = nextTheme === "light";
 
-      setIsLight((current) =>
-        current === nextIsLight ? current : nextIsLight
-      );
+      setIsLight(theme === "light");
     };
 
-    window.addEventListener("portfolio-theme-change", syncTheme);
+    window.addEventListener(
+      "portfolio-theme-change",
+      updateTheme
+    );
 
-    const themeObserver = new MutationObserver(syncTheme);
+    const themeObserver = new MutationObserver(() => {
+      setIsLight(
+        document.documentElement.dataset.theme === "light"
+      );
+    });
+
     themeObserver.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["data-theme"],
     });
 
     return () => {
-      window.removeEventListener("portfolio-theme-change", syncTheme);
+      window.removeEventListener(
+        "portfolio-theme-change",
+        updateTheme
+      );
       themeObserver.disconnect();
     };
   }, []);
 
-  // Reveal the timeline once, when it approaches the viewport.
+  // Preserve the existing reveal animation
   useEffect(() => {
     const section = sectionRef.current;
     if (!section) return;
@@ -83,17 +89,20 @@ export default function Education() {
       "(prefers-reduced-motion: reduce)"
     ).matches;
 
-    if (reduceMotion || !("IntersectionObserver" in window)) {
+    if (
+      reduceMotion ||
+      !("IntersectionObserver" in window)
+    ) {
       setIsVisible(true);
       return;
     }
 
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (!entry.isIntersecting) return;
-
-        setIsVisible(true);
-        observer.unobserve(entry.target);
+        if (entry.isIntersecting) {
+          setIsVisible(true);
+          observer.disconnect();
+        }
       },
       {
         threshold: 0.08,
@@ -102,6 +111,7 @@ export default function Education() {
     );
 
     observer.observe(section);
+
     return () => observer.disconnect();
   }, []);
 
@@ -110,7 +120,11 @@ export default function Education() {
     transform: isVisible
       ? "translate3d(0, 0, 0)"
       : `translate3d(0, ${distance}px, 0)`,
-    transition: `opacity 500ms ease ${isVisible ? delay : 0}ms, transform 500ms ease ${isVisible ? delay : 0}ms`,
+    transition: `opacity 500ms ease ${
+      isVisible ? delay : 0
+    }ms, transform 500ms ease ${
+      isVisible ? delay : 0
+    }ms`,
   });
 
   const theme = isLight
@@ -156,12 +170,12 @@ export default function Education() {
       {/* Background atmosphere */}
       <div
         aria-hidden="true"
-        className="education-glow pointer-events-none absolute -left-32 top-20 -z-10 h-64 w-64 rounded-full bg-indigo-600/10 blur-[90px] sm:-left-40 sm:h-96 sm:w-96 sm:blur-[120px]"
+        className="pointer-events-none absolute -left-32 top-20 -z-10 h-64 w-64 rounded-full bg-indigo-600/10 blur-[90px] sm:-left-40 sm:h-96 sm:w-96 sm:blur-[120px]"
       />
 
       <div
         aria-hidden="true"
-        className="education-glow pointer-events-none absolute -right-32 bottom-10 -z-10 h-64 w-64 rounded-full bg-cyan-500/10 blur-[90px] sm:-right-40 sm:h-96 sm:w-96 sm:blur-[120px]"
+        className="pointer-events-none absolute -right-32 bottom-10 -z-10 h-64 w-64 rounded-full bg-cyan-500/10 blur-[90px] sm:-right-40 sm:h-96 sm:w-96 sm:blur-[120px]"
       />
 
       <div className="relative mx-auto w-full max-w-[1295px] px-5 sm:px-8 lg:px-10 xl:px-14 2xl:px-16">
@@ -200,17 +214,19 @@ export default function Education() {
 
         {/* Timeline */}
         <div className="relative mx-auto w-full">
+          {/* Timeline track */}
           <div
             aria-hidden="true"
             className={`absolute bottom-5 left-[15px] top-5 w-px transition-colors duration-300 sm:bottom-8 sm:left-1/2 sm:-translate-x-1/2 ${theme.timeline}`}
           />
 
+          {/* Animated timeline progress */}
           <div
             aria-hidden="true"
-            className="education-progress absolute left-[15px] top-5 w-px origin-top bg-gradient-to-b from-indigo-500 via-purple-500 to-cyan-400 transition-transform duration-[1000ms] ease-out sm:left-1/2"
+            className="absolute left-[15px] top-5 w-px origin-top bg-gradient-to-b from-indigo-500 via-purple-500 to-cyan-400 transition-transform duration-[1000ms] ease-out sm:left-1/2 sm:-translate-x-1/2"
             style={{
               height: "calc(100% - 40px)",
-              transform: `translateX(-50%) scaleY(${isVisible ? 1 : 0})`,
+              transform: `scaleY(${isVisible ? 1 : 0})`,
               transformOrigin: "top",
             }}
           />
@@ -262,9 +278,10 @@ export default function Education() {
                           : "sm:ml-5 lg:ml-8"
                       }`}
                     >
+                      {/* Subtle card lighting */}
                       <div
                         aria-hidden="true"
-                        className={`education-card-glow pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full blur-3xl transition-colors duration-300 ${
+                        className={`pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full blur-3xl transition-colors duration-300 ${
                           item.completed
                             ? "bg-emerald-500/[0.07] group-hover:bg-emerald-400/[0.12]"
                             : "bg-indigo-500/[0.08] group-hover:bg-cyan-400/[0.10]"
@@ -277,6 +294,7 @@ export default function Education() {
                       />
 
                       <div className="relative z-10">
+                        {/* Status and number */}
                         <div className="flex flex-wrap items-center justify-between gap-2.5">
                           <span
                             className={`inline-flex max-w-full items-center gap-2 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold leading-5 transition-colors duration-300 sm:px-3 sm:text-xs ${
@@ -287,7 +305,10 @@ export default function Education() {
                                   : "border-indigo-400/20 bg-indigo-400/[0.08] text-indigo-300"
                             }`}
                           >
-                            <Icon size={14} className="shrink-0" />
+                            <Icon
+                              size={14}
+                              className="shrink-0"
+                            />
                             {item.status}
                           </span>
 
@@ -298,18 +319,21 @@ export default function Education() {
                           </span>
                         </div>
 
+                        {/* Title */}
                         <h3
                           className={`mt-4 break-words text-base font-bold leading-snug transition-colors duration-300 group-hover:text-cyan-300 sm:mt-5 sm:text-lg lg:text-xl ${theme.title}`}
                         >
                           {item.title}
                         </h3>
 
+                        {/* Institute */}
                         <p
                           className={`mt-2 break-words text-sm font-medium leading-relaxed transition-colors duration-300 ${theme.institute}`}
                         >
                           {item.institute}
                         </p>
 
+                        {/* Divider */}
                         <div
                           className={`my-4 h-px bg-gradient-to-r ${
                             item.completed
@@ -318,6 +342,7 @@ export default function Education() {
                           }`}
                         />
 
+                        {/* Description */}
                         <p
                           className={`text-[13px] leading-6 transition-colors duration-300 sm:text-sm sm:leading-7 ${theme.body}`}
                         >
@@ -333,9 +358,10 @@ export default function Education() {
         </div>
       </div>
 
+      {/* Smooth hover zoom */}
       <style>{`
-        #education .education-card {
-          transform: none;
+        .education-card {
+          transform: translateZ(0) scale(1);
           transform-origin: center center;
           transition:
             transform 200ms ease,
@@ -343,45 +369,26 @@ export default function Education() {
             box-shadow 200ms ease,
             background-color 200ms ease;
           backface-visibility: hidden;
+          will-change: transform;
         }
 
         @media (hover: hover) and (pointer: fine) {
-          #education .education-card:hover {
-            transform: translate3d(0, 0, 0) scale(1.015);
+          .education-card:hover {
+            transform: translateZ(0) scale(1.015);
             border-color: rgba(129, 140, 248, 0.3);
             box-shadow: 0 12px 35px rgba(79, 70, 229, 0.1);
           }
         }
 
-        /* Reduce expensive blur and hover work on touch-first devices. */
-        @media (hover: none), (pointer: coarse) {
-          #education .education-card {
-            transition:
-              border-color 200ms ease,
-              background-color 200ms ease;
-          }
-
-          #education .education-glow {
-            filter: blur(55px);
-          }
-
-          #education .education-card-glow {
-            filter: blur(22px);
-          }
-        }
-
         @media (prefers-reduced-motion: reduce) {
-          #education .education-card,
-          #education .education-progress,
-          #education * {
+          .education-card {
             transition: none !important;
-            animation: none !important;
-            scroll-behavior: auto !important;
+            transform: none;
+            will-change: auto;
           }
 
-          #education .education-card,
-          #education .education-card:hover {
-            transform: none !important;
+          .education-card:hover {
+            transform: none;
           }
         }
       `}</style>

@@ -11,13 +11,8 @@ const details = [
 
 export default function About() {
   const sectionRef = useRef(null);
-  const cardRef = useRef(null);
-
-  const rafRef = useRef(null);
-  const pendingTiltRef = useRef({ x: 0, y: 0 });
-  const canTiltRef = useRef(false);
-
   const [isVisible, setIsVisible] = useState(false);
+  const [tilt, setTilt] = useState({ x: 0, y: 0 });
 
   const [isLight, setIsLight] = useState(
     () =>
@@ -27,57 +22,28 @@ export default function About() {
 
   // Sync website theme
   useEffect(() => {
-    const root = document.documentElement;
-
     const syncTheme = () => {
-      setIsLight(root.dataset.theme === "light");
+      setIsLight(document.documentElement.dataset.theme === "light");
     };
 
     syncTheme();
-
-    root.addEventListener("portfolio-theme-change", syncTheme);
+    window.addEventListener("portfolio-theme-change", syncTheme);
 
     const observer = new MutationObserver(syncTheme);
-
-    observer.observe(root, {
+    observer.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["data-theme"],
     });
 
     return () => {
-      root.removeEventListener("portfolio-theme-change", syncTheme);
+      window.removeEventListener("portfolio-theme-change", syncTheme);
       observer.disconnect();
-    };
-  }, []);
-
-  // Detect device animation capabilities once
-  useEffect(() => {
-    const reducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    );
-
-    const coarsePointer = window.matchMedia("(pointer: coarse)");
-
-    const updateCapabilities = () => {
-      canTiltRef.current =
-        !reducedMotion.matches && !coarsePointer.matches;
-    };
-
-    updateCapabilities();
-
-    reducedMotion.addEventListener?.("change", updateCapabilities);
-    coarsePointer.addEventListener?.("change", updateCapabilities);
-
-    return () => {
-      reducedMotion.removeEventListener?.("change", updateCapabilities);
-      coarsePointer.removeEventListener?.("change", updateCapabilities);
     };
   }, []);
 
   // Reveal animation
   useEffect(() => {
     const section = sectionRef.current;
-
     if (!section) return;
 
     const reducedMotion = window.matchMedia(
@@ -106,64 +72,7 @@ export default function About() {
     );
 
     observer.observe(section);
-
     return () => observer.disconnect();
-  }, []);
-
-  // Cancel pending animation frame
-  const cancelTiltAnimation = () => {
-    if (rafRef.current !== null) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
-  };
-
-  // Desktop card tilt without React re-renders
-  const handlePointerMove = (event) => {
-    if (!canTiltRef.current || !cardRef.current) return;
-
-    const rect = cardRef.current.getBoundingClientRect();
-
-    if (!rect.width || !rect.height) return;
-
-    const x = (event.clientX - rect.left) / rect.width;
-    const y = (event.clientY - rect.top) / rect.height;
-
-    pendingTiltRef.current = {
-      x: (0.5 - y) * 2.5,
-      y: (x - 0.5) * 2.5,
-    };
-
-    if (rafRef.current !== null) return;
-
-    rafRef.current = requestAnimationFrame(() => {
-      const card = cardRef.current;
-
-      if (card) {
-        const { x, y } = pendingTiltRef.current;
-
-        card.style.transform = `perspective(1200px) rotateX(${x}deg) rotateY(${y}deg)`;
-      }
-
-      rafRef.current = null;
-    });
-  };
-
-  // Smoothly reset card tilt
-  const resetTilt = () => {
-    cancelTiltAnimation();
-
-    if (cardRef.current) {
-      cardRef.current.style.transform =
-        "perspective(1200px) rotateX(0deg) rotateY(0deg)";
-    }
-  };
-
-  // Cleanup
-  useEffect(() => {
-    return () => {
-      cancelTiltAnimation();
-    };
   }, []);
 
   const reveal = (delay = 0) => ({
@@ -174,9 +83,31 @@ export default function About() {
     transition: `opacity 700ms ease ${isVisible ? delay : 0}ms, transform 700ms ease ${isVisible ? delay : 0}ms`,
   });
 
+  // Desktop card tilt
+  const handlePointerMove = (event) => {
+    if (
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      window.matchMedia("(pointer: coarse)").matches
+    ) {
+      return;
+    }
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    const x = (event.clientX - rect.left) / rect.width;
+    const y = (event.clientY - rect.top) / rect.height;
+
+    setTilt({
+      x: (0.5 - y) * 2.5,
+      y: (x - 0.5) * 2.5,
+    });
+  };
+
+  const resetTilt = () => setTilt({ x: 0, y: 0 });
+
   const colors = {
     heading: isLight ? "text-slate-900" : "text-white",
-
     paragraph: isLight ? "text-slate-600" : "text-slate-400",
 
     card: isLight
@@ -202,7 +133,6 @@ export default function About() {
       : "border-white/[0.08] bg-[#0a0f1e]/70 hover:bg-indigo-400/[0.04] hover:shadow-[0_15px_35px_rgba(99,102,241,0.08)]",
 
     detailLabel: "text-slate-500",
-
     detailValue: isLight ? "text-slate-700" : "text-slate-200",
   };
 
@@ -286,17 +216,19 @@ export default function About() {
             <div className="pointer-events-none absolute -inset-3 rounded-[30px] bg-gradient-to-br from-indigo-500/[0.14] via-purple-500/[0.06] to-cyan-400/[0.09] blur-2xl sm:-inset-4 sm:rounded-[36px]" />
 
             <div
-              ref={cardRef}
               onPointerMove={handlePointerMove}
               onPointerLeave={resetTilt}
-              className={`group relative overflow-hidden rounded-[26px] border p-4 transition-[background-color,border-color,box-shadow,transform] duration-500 ease-out hover:border-indigo-400/40 hover:shadow-[0_20px_55px_rgba(79,70,229,0.10)] min-[420px]:p-5 sm:rounded-[32px] sm:p-6 xl:p-7 ${colors.card}`}
+              className={`group relative overflow-hidden rounded-[26px] border p-4 transition-[background-color,border-color,box-shadow] duration-500 hover:border-indigo-400/40 hover:shadow-[0_20px_55px_rgba(79,70,229,0.10)] min-[420px]:p-5 sm:rounded-[32px] sm:p-6 xl:p-7 ${colors.card}`}
               style={{
-                transform: "perspective(1200px) rotateX(0deg) rotateY(0deg)",
+                transform: `perspective(1200px) rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)`,
+                transitionProperty:
+                  "transform, border-color, box-shadow, background-color",
+                transitionDuration: "220ms",
+                transitionTimingFunction: "ease-out",
               }}
             >
               {/* Card atmosphere */}
               <div className="pointer-events-none absolute -right-16 -top-16 h-52 w-52 rounded-full bg-indigo-500/[0.08] blur-3xl" />
-
               <div className="pointer-events-none absolute -bottom-20 -left-16 h-48 w-48 rounded-full bg-cyan-500/[0.05] blur-3xl" />
 
               <div
@@ -332,7 +264,6 @@ export default function About() {
 
                 <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/[0.08] px-2 py-1.5 sm:gap-2 sm:px-3 sm:py-2">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.5)]" />
-
                   <span className="text-[9px] font-semibold text-emerald-500 sm:text-[11px]">
                     Learning
                   </span>
@@ -353,7 +284,6 @@ export default function About() {
                         alt="Hassan Ali - Full Stack Web Developer"
                         className="h-full w-full object-cover object-[center_15%]"
                         loading="lazy"
-                        decoding="async"
                       />
                     </div>
                   </div>
@@ -395,7 +325,6 @@ export default function About() {
               <div className="relative z-10 flex items-center justify-center gap-2 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.05] px-3 py-3 sm:px-4">
                 <span className="relative flex h-2 w-2 shrink-0">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-40 motion-reduce:animate-none" />
-
                   <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
                 </span>
 
@@ -422,7 +351,6 @@ export default function About() {
                 className={`mt-3 text-2xl font-bold leading-snug tracking-tight transition-colors duration-500 min-[420px]:text-3xl sm:text-4xl lg:text-[32px] xl:text-[36px] ${colors.heading}`}
               >
                 I&apos;m Hassan Ali,
-
                 <span className="mt-1 block bg-gradient-to-r from-indigo-500 via-purple-500 to-cyan-500 bg-clip-text text-transparent">
                   a Full Stack Web Developer.
                 </span>
@@ -452,7 +380,7 @@ export default function About() {
               {details.map((item) => (
                 <div
                   key={item.label}
-                  className={`group relative min-w-0 overflow-hidden rounded-xl border p-4 transition duration-300 ease-out hover:-translate-y-1 hover:border-indigo-400/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 motion-reduce:transform-none ${colors.detailCard}`}
+                  className={`group relative min-w-0 overflow-hidden rounded-xl border p-4 backdrop-blur-md transition duration-300 ease-out hover:-translate-y-1 hover:border-indigo-400/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 motion-reduce:transform-none ${colors.detailCard}`}
                 >
                   <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-indigo-400/[0.08] to-cyan-400/[0.04] opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
 
@@ -511,7 +439,7 @@ export default function About() {
           }
         }
 
-        @media (pointer: coarse), (max-width: 767px), (prefers-reduced-motion: reduce) {
+        @media (prefers-reduced-motion: reduce) {
           .about-orb,
           .about-gradient-text {
             animation: none !important;
