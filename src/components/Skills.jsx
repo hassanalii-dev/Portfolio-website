@@ -21,7 +21,7 @@ const skillsList = [
   },
   {
     number: "03",
-    image: "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/javascript/javascript-original.svg",
+    image: "https://cdn.simpleicons.org/javascript/F7DF1E",
     title: "JavaScript",
     desc: "Web Interactivity",
     detail: "Dynamic interfaces",
@@ -29,6 +29,22 @@ const skillsList = [
   },
   {
     number: "04",
+    image: "https://cdn.simpleicons.org/tailwindcss/06B6D4",
+    title: "Tailwind CSS",
+    desc: "Utility-First Styling",
+    detail: "Responsive UI design",
+    glow: "hover:border-cyan-400/30",
+  },
+  {
+    number: "05",
+    image: "https://cdn.simpleicons.org/bootstrap/7952B3",
+    title: "Bootstrap",
+    desc: "Frontend Framework",
+    detail: "Responsive components",
+    glow: "hover:border-purple-400/30",
+  },
+  {
+    number: "06",
     image: "https://cdn.simpleicons.org/react/61DAFB",
     title: "React.js",
     desc: "Frontend Development",
@@ -36,7 +52,7 @@ const skillsList = [
     glow: "hover:border-cyan-400/30",
   },
   {
-    number: "05",
+    number: "07",
     image: "https://cdn.simpleicons.org/nodedotjs/5FA04E",
     title: "Node.js",
     desc: "Backend Development",
@@ -44,7 +60,15 @@ const skillsList = [
     glow: "hover:border-green-400/30",
   },
   {
-    number: "06",
+    number: "08",
+    image: "https://cdn.simpleicons.org/express/FFFFFF",
+    title: "Express.js",
+    desc: "Backend Framework",
+    detail: "REST API development",
+    glow: "hover:border-gray-400/30",
+  },
+  {
+    number: "09",
     image: "https://cdn.simpleicons.org/mongodb/47A248",
     title: "MongoDB",
     desc: "Data Management",
@@ -77,9 +101,7 @@ export default function Skills() {
     };
 
     const handleThemeChange = (event) => {
-      syncTheme(
-        event.detail?.theme || root.dataset.theme
-      );
+      syncTheme(event.detail?.theme || root.dataset.theme);
     };
 
     const themeObserver =
