@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
+
+import React, { useEffect, useRef, useState, useCallback } from "react";
 import {
   Mail,
   MapPin,
@@ -7,7 +8,6 @@ import {
   CheckCircle2,
   AlertCircle,
   LoaderCircle,
-  ArrowUpRight,
   UserRound,
   MessageSquare,
 } from "lucide-react";
@@ -63,12 +63,39 @@ function GmailIcon({ size = 22 }) {
   );
 }
 
+const contactDetails = [
+  {
+    title: "Email Address",
+    value: "ha8881875@gmail.com",
+    icon: Mail,
+  },
+  {
+    title: "Phone Number",
+    value: "+92 321 4062601",
+    icon: MessageSquare,
+  },
+  {
+    title: "Location",
+    value: "Lahore, Pakistan",
+    icon: MapPin,
+  },
+  {
+    title: "Education",
+    value: "BS Computer Science",
+    icon: GraduationCap,
+  },
+];
+
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
 export default function Contact() {
   const sectionRef = useRef(null);
   const statusTimerRef = useRef(null);
   const statusScrollFrameRef = useRef(null);
   const submitLockRef = useRef(false);
   const statusRef = useRef(null);
+  const mountedRef = useRef(false);
+  const requestControllerRef = useRef(null);
 
   const [isVisible, setIsVisible] = useState(false);
   const [isSending, setIsSending] = useState(false);
@@ -85,11 +112,43 @@ export default function Contact() {
     message: "",
   });
 
+  const getReducedMotion = useCallback(() => {
+    return (
+      window.matchMedia?.(REDUCED_MOTION_QUERY)?.matches ?? false
+    );
+  }, []);
+
+  // Component lifecycle and cleanup.
+  useEffect(() => {
+    mountedRef.current = true;
+
+    return () => {
+      mountedRef.current = false;
+
+      if (statusTimerRef.current) {
+        clearTimeout(statusTimerRef.current);
+        statusTimerRef.current = null;
+      }
+
+      if (statusScrollFrameRef.current) {
+        cancelAnimationFrame(statusScrollFrameRef.current);
+        statusScrollFrameRef.current = null;
+      }
+
+      requestControllerRef.current?.abort();
+      requestControllerRef.current = null;
+    };
+  }, []);
+
   // Synchronize with the website theme.
   useEffect(() => {
+    const root = document.documentElement;
+
     const syncTheme = () => {
-      setIsLight(
-        document.documentElement.dataset.theme === "light"
+      const nextTheme = root.dataset.theme === "light";
+
+      setIsLight((previous) =>
+        previous === nextTheme ? previous : nextTheme
       );
     };
 
@@ -97,13 +156,12 @@ export default function Contact() {
 
     window.addEventListener("portfolio-theme-change", syncTheme);
 
-    // MutationObserver also catches theme changes made outside this component.
     const mutationObserver =
       typeof MutationObserver !== "undefined"
         ? new MutationObserver(syncTheme)
         : null;
 
-    mutationObserver?.observe(document.documentElement, {
+    mutationObserver?.observe(root, {
       attributes: true,
       attributeFilter: ["data-theme"],
     });
@@ -114,16 +172,15 @@ export default function Contact() {
     };
   }, []);
 
-  // Reveal both cards when the Contact section enters the viewport.
+  // Reveal section when it enters the viewport.
   useEffect(() => {
     const section = sectionRef.current;
     if (!section) return;
 
-    const reduceMotion =
-      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ??
-      false;
-
-    if (reduceMotion || !("IntersectionObserver" in window)) {
+    if (
+      getReducedMotion() ||
+      !("IntersectionObserver" in window)
+    ) {
       setIsVisible(true);
       return;
     }
@@ -144,34 +201,26 @@ export default function Contact() {
     observer.observe(section);
 
     return () => observer.disconnect();
-  }, []);
+  }, [getReducedMotion]);
 
-  // Clear status timer when the component unmounts.
-  useEffect(() => {
-    return () => {
-      if (statusTimerRef.current) {
-        clearTimeout(statusTimerRef.current);
-      }
-
-      if (statusScrollFrameRef.current) {
-        cancelAnimationFrame(statusScrollFrameRef.current);
-      }
-    };
-  }, []);
-
-  // Shared reveal animation for both cards (optimized).
+  // Shared reveal animation.
   const reveal = (delay = 0) => ({
     opacity: isVisible ? 1 : 0,
     transform: isVisible
       ? "translate3d(0, 0, 0)"
       : "translate3d(0, 15px, 0)",
-    transition: `
-      opacity 500ms ease ${isVisible ? delay : 0}ms,
-      transform 500ms ease ${isVisible ? delay : 0}ms
-    `,
+    transition: getReducedMotion()
+      ? "none"
+      : `
+        opacity 500ms ease ${isVisible ? delay : 0}ms,
+        transform 500ms ease ${isVisible ? delay : 0}ms
+      `,
   });
 
-  const showStatus = (success, message) => {
+  // Status message with safe timer cleanup.
+  const showStatus = useCallback((success, message) => {
+    if (!mountedRef.current) return;
+
     if (statusTimerRef.current) {
       clearTimeout(statusTimerRef.current);
     }
@@ -183,29 +232,40 @@ export default function Contact() {
     });
 
     statusTimerRef.current = setTimeout(() => {
+      if (!mountedRef.current) return;
+
       setFormStatus({
         show: false,
         success: false,
         message: "",
       });
-    }, 6000);
-  };
 
-  // FormSubmit contact form.
+      statusTimerRef.current = null;
+    }, 6000);
+  }, []);
+
+  // Form submission.
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // A ref prevents rapid double submissions before React updates the button.
     if (submitLockRef.current || isSending) return;
-    submitLockRef.current = true;
 
     const form = e.currentTarget;
+
+    if (!form.reportValidity()) return;
+
+    submitLockRef.current = true;
+
     const formData = new FormData(form);
+    const controller = new AbortController();
+
+    requestControllerRef.current = controller;
 
     setIsSending(true);
 
     if (statusTimerRef.current) {
       clearTimeout(statusTimerRef.current);
+      statusTimerRef.current = null;
     }
 
     setFormStatus({
@@ -223,6 +283,7 @@ export default function Contact() {
           headers: {
             Accept: "application/json",
           },
+          signal: controller.signal,
         }
       );
 
@@ -238,62 +299,45 @@ export default function Contact() {
         throw new Error("Message submission failed");
       }
 
+      if (!mountedRef.current) return;
+
       form.reset();
 
       showStatus(
         true,
         "Message sent successfully! Thank you for reaching out. I'll get back to you soon."
       );
-    } catch {
+    } catch (error) {
+      if (error.name === "AbortError") return;
+
       showStatus(
         false,
         "Your message couldn't be sent. Please check your connection and try again, or email me directly."
       );
     } finally {
+      requestControllerRef.current = null;
       submitLockRef.current = false;
-      setIsSending(false);
 
-      if (statusScrollFrameRef.current) {
-        cancelAnimationFrame(statusScrollFrameRef.current);
-      }
+      if (mountedRef.current) {
+        setIsSending(false);
 
-      const reduceMotion =
-        window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ??
-        false;
+        if (statusScrollFrameRef.current) {
+          cancelAnimationFrame(statusScrollFrameRef.current);
+        }
 
-      statusScrollFrameRef.current = requestAnimationFrame(() => {
-        statusRef.current?.scrollIntoView({
-          behavior: reduceMotion ? "auto" : "smooth",
-          block: "nearest",
+        statusScrollFrameRef.current = requestAnimationFrame(() => {
+          if (!mountedRef.current) return;
+
+          statusRef.current?.scrollIntoView({
+            behavior: getReducedMotion() ? "auto" : "smooth",
+            block: "nearest",
+          });
+
+          statusScrollFrameRef.current = null;
         });
-
-        statusScrollFrameRef.current = null;
-      });
+      }
     }
   };
-
-  const contactDetails = [
-    {
-      title: "Email Address",
-      value: "ha8881875@gmail.com",
-      icon: Mail,
-    },
-    {
-      title: "Phone Number",
-      value: "+92 321 4062601",
-      icon: MessageSquare,
-    },
-    {
-      title: "Location",
-      value: "Lahore, Pakistan",
-      icon: MapPin,
-    },
-    {
-      title: "Education",
-      value: "BS Computer Science",
-      icon: GraduationCap,
-    },
-  ];
 
   const headingClass = isLight
     ? "text-slate-900"
@@ -518,7 +562,6 @@ export default function Contact() {
             />
 
             <div className="relative">
-              {/* Animated icon */}
               <div
                 style={reveal(60)}
                 className="contact-main-icon mb-6 flex h-12 w-12 items-center justify-center rounded-2xl border border-indigo-400/30 bg-indigo-500/10 text-indigo-500 sm:h-14 sm:w-14"
@@ -526,7 +569,6 @@ export default function Contact() {
                 <MessageSquare size={23} />
               </div>
 
-              {/* Animated heading */}
               <h3
                 style={reveal(100)}
                 className={`text-xl font-bold transition-colors duration-300 sm:text-2xl ${headingClass}`}
@@ -534,7 +576,6 @@ export default function Contact() {
                 Send Me a Message
               </h3>
 
-              {/* Animated paragraph */}
               <p
                 style={reveal(140)}
                 className={`mt-3 text-sm leading-7 ${paragraphClass}`}
@@ -542,7 +583,7 @@ export default function Contact() {
                 Fill in the details below and send me your message.
               </p>
 
-              {/* Form with staggered field animations */}
+              {/* Contact form */}
               <form
                 onSubmit={handleSubmit}
                 className="contact-form mt-6 space-y-5 sm:mt-7"
@@ -655,7 +696,7 @@ export default function Contact() {
                   />
                 </div>
 
-                {/* Animated submit button */}
+                {/* Submit button */}
                 <div style={reveal(380)}>
                   <button
                     type="submit"
@@ -677,7 +718,6 @@ export default function Contact() {
                           className="contact-send-icon"
                         />
                         Send Message
-
                       </>
                     )}
                   </button>
@@ -802,21 +842,21 @@ export default function Contact() {
           }
 
           #contact .contact-social:hover {
-            transform: translateY(-2px);
+            transform: translate3d(0, -2px, 0);
             border-color: rgba(129, 140, 248, 0.45);
           }
 
           #contact .contact-submit:not(:disabled):hover {
-            transform: translateY(-2px);
+            transform: translate3d(0, -2px, 0);
             box-shadow: 0 10px 25px rgba(99, 102, 241, 0.25);
           }
 
           #contact .contact-submit:not(:disabled):hover .contact-send-icon {
-            transform: translateX(2px);
+            transform: translate3d(2px, 0, 0);
           }
 
           #contact .contact-submit:not(:disabled):hover .contact-submit-arrow {
-            transform: translate(2px, -2px);
+            transform: translate3d(2px, -2px, 0);
           }
         }
 

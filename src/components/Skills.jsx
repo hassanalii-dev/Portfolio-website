@@ -1,3 +1,4 @@
+
 import React, { useEffect, useRef, useState } from "react";
 import { Layers3 } from "lucide-react";
 
@@ -54,15 +55,22 @@ const skillsList = [
 
 export default function Skills() {
   const sectionRef = useRef(null);
+
   const [isVisible, setIsVisible] = useState(false);
+
   const [isLight, setIsLight] = useState(
-    () => document.documentElement.dataset.theme === "light"
+    () =>
+      typeof document !== "undefined" &&
+      document.documentElement.dataset.theme === "light"
   );
 
-  // Keep the component synchronized with the site's existing theme system.
+  // Keep the component synchronized with the existing theme system.
   useEffect(() => {
+    const root = document.documentElement;
+
     const syncTheme = (theme) => {
       const nextIsLight = theme === "light";
+
       setIsLight((current) =>
         current === nextIsLight ? current : nextIsLight
       );
@@ -70,36 +78,53 @@ export default function Skills() {
 
     const handleThemeChange = (event) => {
       syncTheme(
-        event.detail?.theme || document.documentElement.dataset.theme
+        event.detail?.theme || root.dataset.theme
       );
     };
 
-    const themeObserver = new MutationObserver(() => {
-      syncTheme(document.documentElement.dataset.theme);
-    });
+    const themeObserver =
+      typeof MutationObserver !== "undefined"
+        ? new MutationObserver(() => {
+            syncTheme(root.dataset.theme);
+          })
+        : null;
 
-    window.addEventListener("portfolio-theme-change", handleThemeChange);
-    themeObserver.observe(document.documentElement, {
+    window.addEventListener(
+      "portfolio-theme-change",
+      handleThemeChange
+    );
+
+    themeObserver?.observe(root, {
       attributes: true,
       attributeFilter: ["data-theme"],
     });
 
     return () => {
-      window.removeEventListener("portfolio-theme-change", handleThemeChange);
-      themeObserver.disconnect();
+      window.removeEventListener(
+        "portfolio-theme-change",
+        handleThemeChange
+      );
+
+      themeObserver?.disconnect();
     };
   }, []);
 
-  // Reveal the section once, when it approaches the viewport.
+  // Reveal the section once when it approaches the viewport.
   useEffect(() => {
     const section = sectionRef.current;
+
     if (!section) return;
 
-    const reduceMotion = window.matchMedia?.(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
+    const reduceMotion =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia(
+        "(prefers-reduced-motion: reduce)"
+      ).matches;
 
-    if (reduceMotion || !("IntersectionObserver" in window)) {
+    if (
+      reduceMotion ||
+      typeof IntersectionObserver === "undefined"
+    ) {
       setIsVisible(true);
       return;
     }
@@ -118,6 +143,7 @@ export default function Skills() {
     );
 
     observer.observe(section);
+
     return () => observer.disconnect();
   }, []);
 
@@ -187,7 +213,10 @@ export default function Skills() {
               key={skill.number}
               style={{
                 opacity: isVisible ? 1 : 0,
+
+                // Keep reveal translate separate from hover transform.
                 translate: isVisible ? "0 0" : "0 15px",
+
                 transition: `
                   opacity 450ms ease ${100 + index * 55}ms,
                   translate 450ms ease ${100 + index * 55}ms,

@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
+
+import React, { useEffect, useRef, useState, useCallback } from "react";
 import {
   FolderKanban,
   ArrowUpRight,
@@ -144,7 +145,7 @@ function ProjectCard({ project, isLight }) {
             onError={(event) => {
               event.currentTarget.hidden = true;
             }}
-            className="h-full w-full object-cover object-center transition-[transform,filter] duration-300"
+            className="h-full w-full object-cover object-center"
           />
         </div>
 
@@ -228,16 +229,20 @@ export default function Projects() {
   const [showAllProjects, setShowAllProjects] = useState(false);
   const [extraHeight, setExtraHeight] = useState(0);
   const [reduceMotion, setReduceMotion] = useState(false);
+
   const [isLight, setIsLight] = useState(
     () =>
       typeof document !== "undefined" &&
       document.documentElement.dataset.theme === "light"
   );
 
-  // Keep the section theme in sync without triggering duplicate renders.
+  // Theme synchronization.
   useEffect(() => {
-    const applyTheme = (themeValue) => {
-      const nextIsLight = themeValue === "light";
+    const root = document.documentElement;
+
+    const applyTheme = (value) => {
+      const nextIsLight = value === "light";
+
       setIsLight((previous) =>
         previous === nextIsLight ? previous : nextIsLight
       );
@@ -245,49 +250,68 @@ export default function Projects() {
 
     const updateTheme = (event) => {
       applyTheme(
-        event.detail?.theme || document.documentElement.dataset.theme
+        event?.detail?.theme || root.dataset.theme
       );
     };
 
-    const themeObserver = new MutationObserver(() => {
-      applyTheme(document.documentElement.dataset.theme);
-    });
+    const observer =
+      typeof MutationObserver !== "undefined"
+        ? new MutationObserver(() => {
+            applyTheme(root.dataset.theme);
+          })
+        : null;
 
     window.addEventListener(navThemeEvent, updateTheme);
-    themeObserver.observe(document.documentElement, {
+
+    observer?.observe(root, {
       attributes: true,
       attributeFilter: ["data-theme"],
     });
 
+    applyTheme(root.dataset.theme);
+
     return () => {
       window.removeEventListener(navThemeEvent, updateTheme);
-      themeObserver.disconnect();
+      observer?.disconnect();
     };
   }, []);
 
-  // Respect the device's reduced-motion preference.
+  // Reduced motion preference with older browser support.
   useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+
     const mediaQuery = window.matchMedia(themeMediaQuery);
+
     const updateMotionPreference = () => {
-      setReduceMotion((previous) =>
-        previous === mediaQuery.matches ? previous : mediaQuery.matches
-      );
+      setReduceMotion(mediaQuery.matches);
     };
 
     updateMotionPreference();
-    mediaQuery.addEventListener?.("change", updateMotionPreference);
+
+    if (mediaQuery.addEventListener) {
+      mediaQuery.addEventListener("change", updateMotionPreference);
+    } else {
+      mediaQuery.addListener?.(updateMotionPreference);
+    }
 
     return () => {
-      mediaQuery.removeEventListener?.("change", updateMotionPreference);
+      if (mediaQuery.removeEventListener) {
+        mediaQuery.removeEventListener("change", updateMotionPreference);
+      } else {
+        mediaQuery.removeListener?.(updateMotionPreference);
+      }
     };
   }, []);
 
-  // Reveal the section only when it approaches the viewport.
+  // Reveal section when it approaches the viewport.
   useEffect(() => {
     const section = sectionRef.current;
     if (!section) return;
 
-    if (reduceMotion || !("IntersectionObserver" in window)) {
+    if (
+      reduceMotion ||
+      typeof IntersectionObserver === "undefined"
+    ) {
       setIsVisible(true);
       return;
     }
@@ -306,50 +330,12 @@ export default function Projects() {
     );
 
     observer.observe(section);
+
     return () => observer.disconnect();
   }, [reduceMotion]);
 
-  // Measure expanded content only when necessary; avoid redundant state updates.
-  useEffect(() => {
-    const element = extraProjectsRef.current;
-    if (!element) return;
-
-    const updateHeight = () => {
-      if (heightFrameRef.current) {
-        cancelAnimationFrame(heightFrameRef.current);
-      }
-
-      heightFrameRef.current = requestAnimationFrame(() => {
-        heightFrameRef.current = 0;
-        const nextHeight = element.scrollHeight;
-        setExtraHeight((previous) =>
-          previous === nextHeight ? previous : nextHeight
-        );
-      });
-    };
-
-    updateHeight();
-
-    let resizeObserver;
-    if ("ResizeObserver" in window) {
-      resizeObserver = new ResizeObserver(updateHeight);
-      resizeObserver.observe(element);
-    } else {
-      window.addEventListener("resize", updateHeight, { passive: true });
-    }
-
-    return () => {
-      if (heightFrameRef.current) {
-        cancelAnimationFrame(heightFrameRef.current);
-        heightFrameRef.current = 0;
-      }
-
-      resizeObserver?.disconnect();
-      window.removeEventListener("resize", updateHeight);
-    };
-  }, []);
-
-  useEffect(() => {
+  // Schedule height measurements through a single animation frame.
+  const measureExtraHeight = useCallback(() => {
     const element = extraProjectsRef.current;
     if (!element) return;
 
@@ -359,23 +345,52 @@ export default function Projects() {
 
     heightFrameRef.current = requestAnimationFrame(() => {
       heightFrameRef.current = 0;
+
       const nextHeight = element.scrollHeight;
+
       setExtraHeight((previous) =>
         previous === nextHeight ? previous : nextHeight
       );
     });
+  }, []);
+
+  // Observe extra content size changes.
+  useEffect(() => {
+    const element = extraProjectsRef.current;
+    if (!element) return;
+
+    measureExtraHeight();
+
+    let resizeObserver;
+
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(measureExtraHeight);
+      resizeObserver.observe(element);
+    } else {
+      window.addEventListener("resize", measureExtraHeight, {
+        passive: true,
+      });
+    }
 
     return () => {
       if (heightFrameRef.current) {
         cancelAnimationFrame(heightFrameRef.current);
         heightFrameRef.current = 0;
       }
-    };
-  }, [showAllProjects]);
 
-  const handleToggleProjects = () => {
+      resizeObserver?.disconnect();
+      window.removeEventListener("resize", measureExtraHeight);
+    };
+  }, [measureExtraHeight]);
+
+  // Recalculate after expanding or collapsing.
+  useEffect(() => {
+    measureExtraHeight();
+  }, [showAllProjects, measureExtraHeight]);
+
+  const handleToggleProjects = useCallback(() => {
     setShowAllProjects((previous) => !previous);
-  };
+  }, []);
 
   const revealStyle = (index) => {
     const delay = 80 + index * 55;
@@ -484,7 +499,7 @@ export default function Projects() {
           ))}
         </div>
 
-        {/* Extra projects with a measured, smooth height transition */}
+        {/* Extra projects */}
         <div
           id="extra-projects"
           style={{

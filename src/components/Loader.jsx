@@ -33,32 +33,42 @@ export default function Loader({ onComplete }) {
   });
 
   const callbackRef = useRef(onComplete);
+  const themeRef = useRef(isLight);
 
   useEffect(() => {
     callbackRef.current = onComplete;
   }, [onComplete]);
 
-  // Theme synchronization.
+  // THEME SYNCHRONIZATION
   useEffect(() => {
-    const syncTheme = () => {
-      const nextTheme =
-        document.documentElement.dataset.theme === "light";
+    const root = document.documentElement;
+    let observer = null;
 
-      setIsLight((previous) =>
-        previous === nextTheme ? previous : nextTheme
-      );
+    const syncTheme = () => {
+      const nextTheme = root.dataset.theme === "light";
+
+      if (themeRef.current === nextTheme) return;
+
+      themeRef.current = nextTheme;
+      setIsLight(nextTheme);
     };
 
     syncTheme();
 
-    window.addEventListener("portfolio-theme-change", syncTheme);
+    window.addEventListener(
+      "portfolio-theme-change",
+      syncTheme,
+      { passive: true }
+    );
 
-    const observer = new MutationObserver(syncTheme);
+    if (typeof MutationObserver !== "undefined") {
+      observer = new MutationObserver(syncTheme);
 
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-theme"],
-    });
+      observer.observe(root, {
+        attributes: true,
+        attributeFilter: ["data-theme"],
+      });
+    }
 
     return () => {
       window.removeEventListener(
@@ -66,24 +76,41 @@ export default function Loader({ onComplete }) {
         syncTheme
       );
 
-      observer.disconnect();
+      observer?.disconnect();
     };
   }, []);
 
-  // Smooth progress with limited React updates.
+  // LOADER PROGRESS
   useEffect(() => {
     let frameId = 0;
-    let finishTimer = 0;
+    let finishTimer = null;
     let previousProgress = -1;
     let completed = false;
+    let cancelled = false;
 
     const startedAt = performance.now();
 
+    const finishLoader = () => {
+      if (completed || cancelled) return;
+
+      completed = true;
+
+      setProgress(100);
+      setLeaving(true);
+
+      finishTimer = window.setTimeout(() => {
+        if (!cancelled) {
+          callbackRef.current?.();
+        }
+      }, EXIT_DURATION);
+    };
+
     const tick = (now) => {
+      if (cancelled || completed) return;
+
       const elapsed = now - startedAt;
       const ratio = Math.min(elapsed / LOADER_DURATION, 1);
 
-      // Smooth ease-out progress.
       const eased = 1 - Math.pow(1 - ratio, 2);
 
       const nextProgress = Math.min(
@@ -91,7 +118,6 @@ export default function Loader({ onComplete }) {
         Math.floor(eased * 100)
       );
 
-      // Update React only when the visible percentage changes.
       if (nextProgress !== previousProgress) {
         previousProgress = nextProgress;
         setProgress(nextProgress);
@@ -102,22 +128,19 @@ export default function Loader({ onComplete }) {
         return;
       }
 
-      if (completed) return;
-      completed = true;
-
-      setProgress(100);
-      setLeaving(true);
-
-      finishTimer = window.setTimeout(() => {
-        callbackRef.current?.();
-      }, EXIT_DURATION);
+      finishLoader();
     };
 
     frameId = requestAnimationFrame(tick);
 
     return () => {
+      cancelled = true;
+
       cancelAnimationFrame(frameId);
-      clearTimeout(finishTimer);
+
+      if (finishTimer !== null) {
+        clearTimeout(finishTimer);
+      }
     };
   }, []);
 
@@ -167,6 +190,8 @@ export default function Loader({ onComplete }) {
           transition:
             opacity 480ms cubic-bezier(.22, 1, .36, 1),
             visibility 480ms ease;
+
+          contain: paint;
         }
 
         .portal-loader *,
@@ -258,10 +283,6 @@ export default function Loader({ onComplete }) {
           background: rgba(15, 23, 42, .10);
         }
 
-        .portal-loader[data-theme="light"] .portal-footer {
-          color: rgba(51, 65, 85, .62);
-        }
-
         .portal-loader[data-theme="light"] .portal-frame-inner {
           border-color: #f8fafc;
           background: #e2e8f0;
@@ -314,6 +335,7 @@ export default function Loader({ onComplete }) {
 
           animation-delay: var(--delay, 0s);
           pointer-events: none;
+          will-change: transform, opacity;
         }
 
         .portal-grid {
@@ -340,6 +362,13 @@ export default function Loader({ onComplete }) {
           transform: perspective(440px) rotateX(65deg);
           transform-origin: center top;
 
+          -webkit-mask-image: linear-gradient(
+            to bottom,
+            transparent,
+            black 22%,
+            transparent 85%
+          );
+
           mask-image: linear-gradient(
             to bottom,
             transparent,
@@ -353,6 +382,9 @@ export default function Loader({ onComplete }) {
 
         .portal-glow {
           position: absolute;
+          top: 50%;
+          left: 50%;
+
           width: min(85vw, 620px);
           aspect-ratio: 1;
           border-radius: 50%;
@@ -364,6 +396,7 @@ export default function Loader({ onComplete }) {
             transparent 70%
           );
 
+          transform: translate(-50%, -50%);
           animation: glowBreath 6s ease-in-out infinite;
           pointer-events: none;
         }
@@ -886,12 +919,12 @@ export default function Loader({ onComplete }) {
         @keyframes glowBreath {
           0%, 100% {
             opacity: .55;
-            transform: scale(.95);
+            transform: translate(-50%, -50%) scale(.95);
           }
 
           50% {
             opacity: .9;
-            transform: scale(1.04);
+            transform: translate(-50%, -50%) scale(1.04);
           }
         }
 

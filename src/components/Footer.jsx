@@ -1,29 +1,57 @@
+
 import React, { useEffect, useState } from "react";
 
 export default function Footer() {
   const [isLight, setIsLight] = useState(
-    () => document.documentElement.dataset.theme === "light"
+    () =>
+      typeof document !== "undefined" &&
+      document.documentElement.dataset.theme === "light"
   );
 
   useEffect(() => {
     const root = document.documentElement;
 
-    // Keep the footer synchronized with theme changes from the app.
-    const updateTheme = () => {
-      setIsLight(root.dataset.theme === "light");
+    // Synchronize footer theme without unnecessary state updates.
+    const updateTheme = (event) => {
+      const eventTheme = event?.detail?.theme;
+
+      const nextTheme =
+        eventTheme || root.dataset.theme || "dark";
+
+      const nextIsLight = nextTheme === "light";
+
+      setIsLight((current) =>
+        current === nextIsLight ? current : nextIsLight
+      );
     };
 
+    // Initial theme sync.
     updateTheme();
 
-    const themeObserver = new MutationObserver(updateTheme);
+    // Listen for application theme changes.
+    window.addEventListener("portfolio-theme-change", updateTheme);
 
-    themeObserver.observe(root, {
-      attributes: true,
-      attributeFilter: ["data-theme"],
-    });
+    // Observe direct changes to the root theme attribute.
+    let themeObserver = null;
+
+    if (typeof MutationObserver !== "undefined") {
+      themeObserver = new MutationObserver(() => {
+        updateTheme();
+      });
+
+      themeObserver.observe(root, {
+        attributes: true,
+        attributeFilter: ["data-theme"],
+      });
+    }
 
     return () => {
-      themeObserver.disconnect();
+      window.removeEventListener(
+        "portfolio-theme-change",
+        updateTheme
+      );
+
+      themeObserver?.disconnect();
     };
   }, []);
 

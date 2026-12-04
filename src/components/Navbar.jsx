@@ -14,7 +14,6 @@ const navLinks = [
 ];
 
 const DESKTOP_QUERY = "(min-width: 768px)";
-
 const MENU_DURATION = 450;
 const SMOOTH_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
 
@@ -29,6 +28,18 @@ function getInitialTheme() {
   } catch {
     return document.documentElement.dataset.theme === "light";
   }
+}
+
+function subscribeMediaQuery(media, callback) {
+  if (!media) return () => {};
+
+  if (media.addEventListener) {
+    media.addEventListener("change", callback);
+    return () => media.removeEventListener("change", callback);
+  }
+
+  media.addListener?.(callback);
+  return () => media.removeListener?.(callback);
 }
 
 function ThemeToggle({ isLight, onToggle, mobile = false }) {
@@ -91,34 +102,32 @@ export default function Navbar() {
   const themeRef = useRef(isLight);
   const closeTimerRef = useRef(null);
   const openFrameRef = useRef(0);
-  const menuRef = useRef(null);
+
+  const reduceMotionRef = useRef(false);
 
   // Reduced motion preference.
   useEffect(() => {
-    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const media = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)"
+    );
 
-    const updateMotion = () => setReduceMotion(media.matches);
+    if (!media) return;
+
+    const updateMotion = () => {
+      reduceMotionRef.current = media.matches;
+      setReduceMotion(media.matches);
+    };
 
     updateMotion();
 
-    media.addEventListener?.("change", updateMotion);
-
-    if (!media.addEventListener) {
-      media.addListener(updateMotion);
-    }
-
-    return () => {
-      media.removeEventListener?.("change", updateMotion);
-
-      if (!media.removeEventListener) {
-        media.removeListener(updateMotion);
-      }
-    };
+    return subscribeMediaQuery(media, updateMotion);
   }, []);
 
   // Navbar entrance.
   useEffect(() => {
-    const frame = requestAnimationFrame(() => setMounted(true));
+    const frame = requestAnimationFrame(() => {
+      setMounted(true);
+    });
 
     return () => cancelAnimationFrame(frame);
   }, []);
@@ -151,6 +160,8 @@ export default function Navbar() {
 
   // Listen for theme changes from other components.
   useEffect(() => {
+    const root = document.documentElement;
+
     const syncTheme = (theme) => {
       const nextIsLight = theme === "light";
 
@@ -162,24 +173,34 @@ export default function Navbar() {
 
     const handleThemeEvent = (event) => {
       syncTheme(
-        event.detail?.theme || document.documentElement.dataset.theme
+        event?.detail?.theme || root.dataset.theme
       );
     };
 
-    const observer = new MutationObserver(() => {
-      syncTheme(document.documentElement.dataset.theme);
-    });
+    const observer =
+      typeof MutationObserver !== "undefined"
+        ? new MutationObserver(() => {
+            syncTheme(root.dataset.theme);
+          })
+        : null;
 
-    window.addEventListener("portfolio-theme-change", handleThemeEvent);
+    window.addEventListener(
+      "portfolio-theme-change",
+      handleThemeEvent
+    );
 
-    observer.observe(document.documentElement, {
+    observer?.observe(root, {
       attributes: true,
       attributeFilter: ["data-theme"],
     });
 
     return () => {
-      window.removeEventListener("portfolio-theme-change", handleThemeEvent);
-      observer.disconnect();
+      window.removeEventListener(
+        "portfolio-theme-change",
+        handleThemeEvent
+      );
+
+      observer?.disconnect();
     };
   }, []);
 
@@ -187,9 +208,9 @@ export default function Navbar() {
     setIsLight((previous) => !previous);
   }, []);
 
-  // Clear pending menu timers.
+  // Clear pending menu timers and animation frames.
   const clearMenuTimers = useCallback(() => {
-    if (closeTimerRef.current) {
+    if (closeTimerRef.current !== null) {
       clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
     }
@@ -210,7 +231,11 @@ export default function Navbar() {
 
     setMenuVisible(true);
 
-    // Wait one frame so the browser registers the initial position.
+    if (reduceMotionRef.current) {
+      setMenuOpen(true);
+      return;
+    }
+
     openFrameRef.current = requestAnimationFrame(() => {
       openFrameRef.current = requestAnimationFrame(() => {
         setMenuOpen(true);
@@ -228,16 +253,16 @@ export default function Navbar() {
     menuOpenRef.current = false;
     setMenuOpen(false);
 
-    if (reduceMotion) {
+    if (reduceMotionRef.current) {
       setMenuVisible(false);
       return;
     }
 
-    closeTimerRef.current = setTimeout(() => {
+    closeTimerRef.current = window.setTimeout(() => {
       setMenuVisible(false);
       closeTimerRef.current = null;
     }, MENU_DURATION);
-  }, [clearMenuTimers, reduceMotion]);
+  }, [clearMenuTimers]);
 
   // Cleanup timers.
   useEffect(() => {
@@ -293,7 +318,10 @@ export default function Navbar() {
         for (const link of navLinks) {
           const section = document.getElementById(link.section);
 
-          if (section && section.getBoundingClientRect().top <= marker) {
+          if (
+            section &&
+            section.getBoundingClientRect().top <= marker
+          ) {
             current = link.section;
           }
         }
@@ -310,13 +338,20 @@ export default function Navbar() {
       if (ticking) return;
 
       ticking = true;
-      scrollFrameRef.current = requestAnimationFrame(updateScrollState);
+      scrollFrameRef.current = requestAnimationFrame(
+        updateScrollState
+      );
     };
 
     handleScroll();
 
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    window.addEventListener("resize", handleScroll, { passive: true });
+    window.addEventListener("scroll", handleScroll, {
+      passive: true,
+    });
+
+    window.addEventListener("resize", handleScroll, {
+      passive: true,
+    });
 
     return () => {
       window.removeEventListener("scroll", handleScroll);
@@ -345,7 +380,7 @@ export default function Navbar() {
       if (event.key === "Escape") closeMenu();
     };
 
-    const desktopMedia = window.matchMedia(DESKTOP_QUERY);
+    const desktopMedia = window.matchMedia?.(DESKTOP_QUERY);
 
     const handleDesktopChange = (event) => {
       if (event.matches) closeMenu();
@@ -353,23 +388,14 @@ export default function Navbar() {
 
     window.addEventListener("keydown", handleKeyDown);
 
-    desktopMedia.addEventListener?.("change", handleDesktopChange);
-
-    if (!desktopMedia.addEventListener) {
-      desktopMedia.addListener(handleDesktopChange);
-    }
+    const unsubscribe = subscribeMediaQuery(
+      desktopMedia,
+      handleDesktopChange
+    );
 
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
-
-      desktopMedia.removeEventListener?.(
-        "change",
-        handleDesktopChange
-      );
-
-      if (!desktopMedia.removeEventListener) {
-        desktopMedia.removeListener(handleDesktopChange);
-      }
+      unsubscribe();
     };
   }, [closeMenu]);
 
@@ -484,7 +510,7 @@ export default function Navbar() {
                   type="button"
                   onClick={() => handleNavigation(link)}
                   aria-current={isActive ? "page" : undefined}
-                  className={`group relative whitespace-nowrap rounded-lg px-2 py-2.5 text-[12px] font-medium transition-colors duration-200 lg:px-3 lg:text-[13px] ${
+                  className={`group relative cursor-pointer whitespace-nowrap rounded-lg px-2 py-2.5 text-[12px] font-medium transition-colors duration-200 lg:px-3 lg:text-[13px] ${
                     isActive
                       ? "text-cyan-500"
                       : isLight
@@ -510,12 +536,15 @@ export default function Navbar() {
 
           {/* Desktop Actions */}
           <div className="hidden shrink-0 items-center gap-2 md:flex lg:gap-3">
-            <ThemeToggle isLight={isLight} onToggle={toggleTheme} />
+            <ThemeToggle
+              isLight={isLight}
+              onToggle={toggleTheme}
+            />
 
             <button
               type="button"
               onClick={() => handleNavigation(navLinks[6])}
-              className={`group inline-flex items-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-[transform,background-color,border-color,color,box-shadow] duration-200 hover:-translate-y-0.5 active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 lg:px-4 ${
+              className={`group inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-all duration-300 ease-out hover:scale-[1.04] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 lg:px-4 ${
                 isLight
                   ? "border-indigo-200 bg-indigo-50 text-indigo-700 hover:border-cyan-300 hover:bg-cyan-50 hover:text-cyan-700"
                   : "border-indigo-400/25 bg-indigo-500/[0.08] text-indigo-200 hover:border-cyan-400/40 hover:bg-cyan-400/10 hover:text-cyan-200"
@@ -525,7 +554,7 @@ export default function Navbar() {
 
               <ArrowUpRight
                 size={15}
-                className="transition-transform duration-200 group-hover:-translate-y-1 group-hover:translate-x-1"
+                className="transition-transform duration-300 group-hover:-translate-y-1 group-hover:translate-x-1"
               />
             </button>
           </div>
@@ -548,7 +577,7 @@ export default function Navbar() {
                   openMenu();
                 }
               }}
-              className={`relative z-[60] flex h-11 w-11 items-center justify-center rounded-xl border transition-[transform,background-color,border-color] duration-200 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+              className={`relative z-[60] flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border transition-[transform,background-color,border-color] duration-200 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 isLight
                   ? "border-slate-300 bg-white text-slate-800 hover:border-indigo-300 hover:bg-indigo-50"
                   : "border-white/10 bg-white/[0.04] text-white hover:border-cyan-400/40 hover:bg-indigo-500/10"
@@ -562,7 +591,6 @@ export default function Navbar() {
               aria-controls="mobile-navigation"
             >
               <span className="relative flex h-6 w-6 items-center justify-center">
-                {/* First Line */}
                 <span
                   className={`absolute h-[2px] w-[22px] rounded-full bg-current ${
                     reduceMotion
@@ -575,7 +603,6 @@ export default function Navbar() {
                   }`}
                 />
 
-                {/* Middle Line */}
                 <span
                   className={`absolute h-[2px] w-[22px] rounded-full bg-current ${
                     reduceMotion
@@ -588,7 +615,6 @@ export default function Navbar() {
                   }`}
                 />
 
-                {/* Last Line */}
                 <span
                   className={`absolute h-[2px] w-[22px] rounded-full bg-current ${
                     reduceMotion
@@ -628,7 +654,6 @@ export default function Navbar() {
 
       {/* Mobile Curtain Navigation */}
       <nav
-        ref={menuRef}
         id="mobile-navigation"
         aria-label="Mobile navigation"
         aria-hidden={!menuOpen}
@@ -662,7 +687,7 @@ export default function Navbar() {
                   tabIndex={menuOpen ? 0 : -1}
                   onClick={() => handleNavigation(link)}
                   aria-current={isActive ? "page" : undefined}
-                  className={`group flex min-h-[50px] w-full items-center justify-between rounded-xl border px-5 py-1 text-left text-sm font-medium ${
+                  className={`group flex min-h-[50px] w-full cursor-pointer items-center justify-between rounded-xl border px-5 py-1 text-left text-sm font-medium ${
                     menuOpen
                       ? "translate-y-0 opacity-100"
                       : "translate-y-3 opacity-0"
@@ -720,14 +745,17 @@ export default function Navbar() {
             type="button"
             tabIndex={menuOpen ? 0 : -1}
             onClick={() => handleNavigation(navLinks[6])}
-            className={`group mt-4 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 via-purple-500 to-cyan-500 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-500/20 ${
+            className={`group mt-4 flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 via-purple-500 to-cyan-500 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-500/20 transition-[transform,box-shadow] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.03] hover:shadow-xl active:scale-[0.98] ${
               menuOpen
                 ? "translate-y-0 opacity-100"
                 : "translate-y-3 opacity-0"
             }`}
             style={{
-              transition: itemTransition,
-              transitionDelay: reduceMotion ? "0ms" : menuOpen ? "270ms" : "0ms",
+              transitionDelay: reduceMotion
+                ? "0ms"
+                : menuOpen
+                  ? "270ms"
+                  : "0ms",
             }}
           >
             Let's Talk

@@ -1,4 +1,10 @@
-import React, { useEffect, useState, useCallback } from "react";
+
+import React, {
+  useEffect,
+  useState,
+  useCallback,
+  useRef,
+} from "react";
 import { ArrowUp } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 
@@ -36,6 +42,11 @@ export default function App() {
   const location = useLocation();
   const navigate = useNavigate();
 
+  const navigationFramesRef = useRef({
+    first: 0,
+    second: 0,
+  });
+
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
 
@@ -47,10 +58,13 @@ export default function App() {
     }
   });
 
-  // Keep the theme synchronized with Navbar without redundant state updates.
+  // Keep the theme synchronized with Navbar.
   useEffect(() => {
+    const root = document.documentElement;
+
     const syncTheme = (theme) => {
       const nextIsLight = theme === "light";
+
       setIsLight((current) =>
         current === nextIsLight ? current : nextIsLight
       );
@@ -58,7 +72,7 @@ export default function App() {
 
     const handleThemeChange = (event) => {
       syncTheme(
-        event.detail?.theme || document.documentElement.dataset.theme
+        event.detail?.theme || root.dataset.theme
       );
     };
 
@@ -67,16 +81,20 @@ export default function App() {
     try {
       savedTheme = localStorage.getItem("portfolio-theme");
     } catch {
-      // Theme storage may be unavailable in private or restricted contexts.
+      // Theme storage may be unavailable.
     }
 
     const initialTheme =
-      savedTheme || document.documentElement.dataset.theme || "dark";
+      savedTheme || root.dataset.theme || "dark";
 
-    document.documentElement.dataset.theme = initialTheme;
+    root.dataset.theme = initialTheme;
+
     syncTheme(initialTheme);
 
-    window.addEventListener("portfolio-theme-change", handleThemeChange);
+    window.addEventListener(
+      "portfolio-theme-change",
+      handleThemeChange
+    );
 
     return () => {
       window.removeEventListener(
@@ -86,32 +104,54 @@ export default function App() {
     };
   }, []);
 
-  // Keep the Back-to-Top state in sync with scrolling, at most once per frame.
+  // Back-to-Top visibility, updated at most once per animation frame.
   useEffect(() => {
     let frameId = 0;
     let ticking = false;
+    let active = true;
 
     const updateVisibility = () => {
-      setShowBackToTop((current) => {
-        const next = window.scrollY > 400;
-        return current === next ? current : next;
-      });
+      if (!active) return;
+
+      const next = window.scrollY > 400;
+
+      setShowBackToTop((current) =>
+        current === next ? current : next
+      );
+
       ticking = false;
+      frameId = 0;
     };
 
     const handleScroll = () => {
       if (ticking) return;
 
       ticking = true;
-      frameId = window.requestAnimationFrame(updateVisibility);
+
+      frameId = window.requestAnimationFrame(
+        updateVisibility
+      );
     };
 
     updateVisibility();
-    window.addEventListener("scroll", handleScroll, { passive: true });
+
+    window.addEventListener(
+      "scroll",
+      handleScroll,
+      { passive: true }
+    );
 
     return () => {
-      window.removeEventListener("scroll", handleScroll);
-      if (frameId) window.cancelAnimationFrame(frameId);
+      active = false;
+
+      window.removeEventListener(
+        "scroll",
+        handleScroll
+      );
+
+      if (frameId) {
+        window.cancelAnimationFrame(frameId);
+      }
     };
   }, []);
 
@@ -129,49 +169,112 @@ export default function App() {
   // Navigate to a section using a clean URL without a hash.
   const navigateToSection = useCallback(
     (section) => {
-      const normalizedSection = section.replace(/^\/+|\/+$/g, "");
+      const normalizedSection = section.replace(
+        /^\/+|\/+$/g,
+        ""
+      );
+
       const path =
-        normalizedSection === "" || normalizedSection === "home"
+        normalizedSection === "" ||
+        normalizedSection === "home"
           ? "/"
           : `/${normalizedSection}`;
+
+      // Cancel any previously scheduled navigation frames.
+      const previousFrames = navigationFramesRef.current;
+
+      if (previousFrames.first) {
+        window.cancelAnimationFrame(previousFrames.first);
+      }
+
+      if (previousFrames.second) {
+        window.cancelAnimationFrame(previousFrames.second);
+      }
+
+      navigationFramesRef.current = {
+        first: 0,
+        second: 0,
+      };
 
       if (location.pathname !== path) {
         navigate(path);
       }
 
-      let firstFrame = 0;
-      let secondFrame = 0;
+      let cancelled = false;
 
-      firstFrame = window.requestAnimationFrame(() => {
-        secondFrame = window.requestAnimationFrame(() => {
-          const target = document.getElementById(
-            normalizedSection || "home"
-          );
+      const cancelNavigation = () => {
+        cancelled = true;
 
-          if (target) {
-            target.scrollIntoView({
-              behavior: getScrollBehavior(),
-              block: "start",
-            });
-          } else {
-            window.scrollTo({ top: 0, behavior: "auto" });
-          }
-        });
-      });
+        const frames = navigationFramesRef.current;
 
-      // The callback is intentionally self-contained; navigation remains
-      // compatible with Navbar's existing useNavigate-based flow.
-      return () => {
-        window.cancelAnimationFrame(firstFrame);
-        window.cancelAnimationFrame(secondFrame);
+        if (frames.first) {
+          window.cancelAnimationFrame(frames.first);
+        }
+
+        if (frames.second) {
+          window.cancelAnimationFrame(frames.second);
+        }
+
+        navigationFramesRef.current = {
+          first: 0,
+          second: 0,
+        };
       };
+
+      navigationFramesRef.current.first =
+        window.requestAnimationFrame(() => {
+          if (cancelled) return;
+
+          navigationFramesRef.current.first = 0;
+
+          navigationFramesRef.current.second =
+            window.requestAnimationFrame(() => {
+              if (cancelled) return;
+
+              navigationFramesRef.current.second = 0;
+
+              const target = document.getElementById(
+                normalizedSection || "home"
+              );
+
+              if (target) {
+                target.scrollIntoView({
+                  behavior: getScrollBehavior(),
+                  block: "start",
+                });
+              } else {
+                window.scrollTo({
+                  top: 0,
+                  behavior: "auto",
+                });
+              }
+            });
+        });
+
+      return cancelNavigation;
     },
     [location.pathname, navigate]
   );
 
+  // Clean up pending navigation frames when the component unmounts.
+  useEffect(() => {
+    return () => {
+      const frames = navigationFramesRef.current;
+
+      if (frames.first) {
+        window.cancelAnimationFrame(frames.first);
+      }
+
+      if (frames.second) {
+        window.cancelAnimationFrame(frames.second);
+      }
+    };
+  }, []);
+
   // Handle direct URLs and browser Back/Forward navigation.
   useEffect(() => {
     const section = routeSections[location.pathname];
+
     if (!section) return;
 
     let cancelled = false;
@@ -188,25 +291,36 @@ export default function App() {
           behavior: "auto",
           block: "start",
         });
+
         return;
       }
 
       // Allow route content to mount before retrying.
       if (attempts < 20) {
         attempts += 1;
-        timeoutId = window.setTimeout(scrollToRoute, 50);
+
+        timeoutId = window.setTimeout(
+          scrollToRoute,
+          50
+        );
       }
     };
 
     if (section === "home") {
-      window.scrollTo({ top: 0, behavior: "auto" });
+      window.scrollTo({
+        top: 0,
+        behavior: "auto",
+      });
     } else {
       scrollToRoute();
     }
 
     return () => {
       cancelled = true;
-      if (timeoutId !== null) window.clearTimeout(timeoutId);
+
+      if (timeoutId !== null) {
+        window.clearTimeout(timeoutId);
+      }
     };
   }, [location.pathname, isLoaded]);
 
@@ -358,7 +472,9 @@ export default function App() {
         }
       `}</style>
 
-      {!isLoaded && <Loader onComplete={handleLoaderComplete} />}
+      {!isLoaded && (
+        <Loader onComplete={handleLoaderComplete} />
+      )}
 
       <div
         data-theme={isLight ? "light" : "dark"}

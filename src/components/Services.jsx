@@ -1,3 +1,4 @@
+
 import React, { useEffect, useRef, useState } from "react";
 import { BriefcaseBusiness } from "lucide-react";
 
@@ -46,47 +47,88 @@ const servicesList = [
   },
 ];
 
-const revealTransition = "opacity 500ms ease, translate 500ms ease";
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
 export default function Services() {
   const sectionRef = useRef(null);
+
   const [isVisible, setIsVisible] = useState(false);
   const [isLight, setIsLight] = useState(
-    () => document.documentElement.dataset.theme === "light"
+    () =>
+      typeof document !== "undefined" &&
+      document.documentElement.dataset.theme === "light"
   );
+  const [reduceMotion, setReduceMotion] = useState(false);
 
-  // Observe the theme attribute once; this also catches theme changes
-  // made outside this component without needing a second event listener.
+  // Keep theme synchronized without unnecessary React renders.
   useEffect(() => {
     const root = document.documentElement;
 
     const updateTheme = () => {
-      setIsLight(root.dataset.theme === "light");
+      const nextIsLight = root.dataset.theme === "light";
+
+      setIsLight((previous) =>
+        previous === nextIsLight ? previous : nextIsLight
+      );
     };
 
     updateTheme();
 
-    const themeObserver = new MutationObserver(updateTheme);
+    let observer;
 
-    themeObserver.observe(root, {
-      attributes: true,
-      attributeFilter: ["data-theme"],
-    });
+    if (typeof MutationObserver !== "undefined") {
+      observer = new MutationObserver(updateTheme);
 
-    return () => themeObserver.disconnect();
+      observer.observe(root, {
+        attributes: true,
+        attributeFilter: ["data-theme"],
+      });
+    }
+
+    return () => {
+      observer?.disconnect();
+    };
   }, []);
 
-  // Reveal the section only when it approaches the viewport.
+  // Detect reduced-motion preference and support older browsers.
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+
+    const mediaQuery = window.matchMedia(REDUCED_MOTION_QUERY);
+
+    const updateMotion = () => {
+      setReduceMotion((previous) =>
+        previous === mediaQuery.matches ? previous : mediaQuery.matches
+      );
+    };
+
+    updateMotion();
+
+    if (mediaQuery.addEventListener) {
+      mediaQuery.addEventListener("change", updateMotion);
+    } else {
+      mediaQuery.addListener?.(updateMotion);
+    }
+
+    return () => {
+      if (mediaQuery.removeEventListener) {
+        mediaQuery.removeEventListener("change", updateMotion);
+      } else {
+        mediaQuery.removeListener?.(updateMotion);
+      }
+    };
+  }, []);
+
+  // Reveal section once when it enters the viewport.
   useEffect(() => {
     const section = sectionRef.current;
 
     if (!section) return;
 
-    const reduceMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
-
-    if (reduceMotion || !("IntersectionObserver" in window)) {
+    if (
+      reduceMotion ||
+      typeof IntersectionObserver === "undefined"
+    ) {
       setIsVisible(true);
       return;
     }
@@ -96,7 +138,7 @@ export default function Services() {
         if (!entry.isIntersecting) return;
 
         setIsVisible(true);
-        observer.unobserve(entry.target);
+        observer.disconnect();
       },
       {
         threshold: 0.08,
@@ -106,13 +148,17 @@ export default function Services() {
 
     observer.observe(section);
 
-    return () => observer.disconnect();
-  }, []);
+    return () => {
+      observer.disconnect();
+    };
+  }, [reduceMotion]);
 
   const revealStyle = {
     opacity: isVisible ? 1 : 0,
     translate: isVisible ? "0 0" : "0 15px",
-    transition: revealTransition,
+    transition: reduceMotion
+      ? "none"
+      : "opacity 500ms ease, translate 500ms ease",
   };
 
   return (
@@ -170,14 +216,16 @@ export default function Services() {
               key={service.number}
               style={{
                 ...revealStyle,
-                transition: `
-                  opacity 500ms ease ${100 + index * 60}ms,
-                  translate 500ms ease ${100 + index * 60}ms,
-                  transform 300ms ease,
-                  border-color 250ms ease,
-                  background-color 250ms ease,
-                  box-shadow 250ms ease
-                `,
+                transition: reduceMotion
+                  ? "none"
+                  : `
+                    opacity 500ms ease ${100 + index * 60}ms,
+                    translate 500ms ease ${100 + index * 60}ms,
+                    transform 300ms ease,
+                    border-color 250ms ease,
+                    background-color 250ms ease,
+                    box-shadow 250ms ease
+                  `,
               }}
               className={`service-card group relative isolate flex min-w-0 flex-col overflow-hidden rounded-2xl border p-5 backdrop-blur-xl sm:rounded-[22px] sm:p-6 lg:p-7 ${
                 isLight
@@ -264,13 +312,18 @@ export default function Services() {
         </div>
       </div>
 
-      {/* Desktop hover effect and reduced-motion support */}
+      {/* Original hover animation preserved + performance optimization */}
       <style>{`
         #services .service-card {
           transform: translate3d(0, 0, 0) scale(1);
           transform-origin: center center;
           backface-visibility: hidden;
           -webkit-backface-visibility: hidden;
+          transition:
+            transform 300ms ease,
+            border-color 250ms ease,
+            background-color 250ms ease,
+            box-shadow 250ms ease;
         }
 
         @media (hover: hover) and (pointer: fine) {
@@ -293,8 +346,9 @@ export default function Services() {
             animation: none !important;
           }
 
+          #services .service-card,
           #services .service-card:hover {
-            transform: none;
+            transform: none !important;
           }
         }
       `}</style>

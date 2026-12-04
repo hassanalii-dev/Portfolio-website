@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
+
+import React, { useEffect, useRef, useState, useCallback } from "react";
 import {
   GraduationCap,
   CheckCircle2,
@@ -38,21 +39,72 @@ const educationItems = [
   },
 ];
 
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
 export default function Education() {
   const sectionRef = useRef(null);
+  const isMountedRef = useRef(false);
+
   const [isVisible, setIsVisible] = useState(false);
+
   const [isLight, setIsLight] = useState(
     () =>
       typeof document !== "undefined" &&
       document.documentElement.dataset.theme === "light"
   );
 
-  // Keep the section theme in sync without unnecessary state updates.
+  // Check reduced-motion preference once per component lifecycle.
+  const [reducedMotion, setReducedMotion] = useState(() => {
+    if (typeof window === "undefined") return false;
+
+    return (
+      window.matchMedia?.(REDUCED_MOTION_QUERY)?.matches ?? false
+    );
+  });
+
+  const getCurrentTheme = useCallback(() => {
+    if (typeof document === "undefined") return false;
+
+    return document.documentElement.dataset.theme === "light";
+  }, []);
+
+  // Reduced-motion preference synchronization.
   useEffect(() => {
+    if (!window.matchMedia) return;
+
+    const mediaQuery = window.matchMedia(REDUCED_MOTION_QUERY);
+
+    const handleMotionChange = (event) => {
+      setReducedMotion(event.matches);
+    };
+
+    setReducedMotion(mediaQuery.matches);
+
+    if (mediaQuery.addEventListener) {
+      mediaQuery.addEventListener("change", handleMotionChange);
+
+      return () => {
+        mediaQuery.removeEventListener("change", handleMotionChange);
+      };
+    }
+
+    mediaQuery.addListener(handleMotionChange);
+
+    return () => {
+      mediaQuery.removeListener(handleMotionChange);
+    };
+  }, []);
+
+  // Keep the section theme synchronized safely.
+  useEffect(() => {
+    const root = document.documentElement;
+
     const syncTheme = (event) => {
+      const eventTheme = event?.detail?.theme;
+
       const nextTheme =
-        event.detail?.theme ||
-        document.documentElement.dataset.theme;
+        eventTheme || root.dataset.theme || "dark";
+
       const nextIsLight = nextTheme === "light";
 
       setIsLight((current) =>
@@ -60,58 +112,95 @@ export default function Education() {
       );
     };
 
-    window.addEventListener("portfolio-theme-change", syncTheme);
+    // Initial theme synchronization without an event.
+    syncTheme();
 
-    const themeObserver = new MutationObserver(syncTheme);
-    themeObserver.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-theme"],
-    });
+    window.addEventListener(
+      "portfolio-theme-change",
+      syncTheme
+    );
+
+    let themeObserver = null;
+
+    if (typeof MutationObserver !== "undefined") {
+      themeObserver = new MutationObserver(() => {
+        syncTheme();
+      });
+
+      themeObserver.observe(root, {
+        attributes: true,
+        attributeFilter: ["data-theme"],
+      });
+    }
 
     return () => {
-      window.removeEventListener("portfolio-theme-change", syncTheme);
-      themeObserver.disconnect();
+      window.removeEventListener(
+        "portfolio-theme-change",
+        syncTheme
+      );
+
+      themeObserver?.disconnect();
     };
   }, []);
 
-  // Reveal the timeline once, when it approaches the viewport.
+  // Reveal timeline when it approaches the viewport.
   useEffect(() => {
     const section = sectionRef.current;
+
     if (!section) return;
 
-    const reduceMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
-
-    if (reduceMotion || !("IntersectionObserver" in window)) {
+    if (
+      reducedMotion ||
+      !("IntersectionObserver" in window)
+    ) {
       setIsVisible(true);
       return;
     }
 
-    const observer = new IntersectionObserver(
+    let observer = null;
+
+    observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry.isIntersecting) return;
 
         setIsVisible(true);
-        observer.unobserve(entry.target);
+        observer?.disconnect();
       },
       {
-        threshold: 0.08,
-        rootMargin: "0px 0px -30px 0px",
+        threshold: 0.05,
+        rootMargin: "0px 0px 80px 0px",
       }
     );
 
     observer.observe(section);
-    return () => observer.disconnect();
-  }, []);
 
-  const reveal = (delay = 0, distance = 15) => ({
-    opacity: isVisible ? 1 : 0,
-    transform: isVisible
-      ? "translate3d(0, 0, 0)"
-      : `translate3d(0, ${distance}px, 0)`,
-    transition: `opacity 500ms ease ${isVisible ? delay : 0}ms, transform 500ms ease ${isVisible ? delay : 0}ms`,
-  });
+    return () => {
+      observer?.disconnect();
+    };
+  }, [reducedMotion]);
+
+  // Shared lightweight reveal animation.
+  const reveal = (delay = 0, distance = 15) => {
+    if (reducedMotion) {
+      return {
+        opacity: 1,
+        transform: "none",
+        transition: "none",
+      };
+    }
+
+    return {
+      opacity: isVisible ? 1 : 0,
+      transform: isVisible
+        ? "translate3d(0, 0, 0)"
+        : `translate3d(0, ${distance}px, 0)`,
+      transition: `
+        opacity 450ms ease ${isVisible ? delay : 0}ms,
+        transform 450ms ease ${isVisible ? delay : 0}ms
+      `,
+      willChange: isVisible ? "auto" : "opacity, transform",
+    };
+  };
 
   const theme = isLight
     ? {
@@ -207,11 +296,12 @@ export default function Education() {
 
           <div
             aria-hidden="true"
-            className="education-progress absolute left-[15px] top-5 w-px origin-top bg-gradient-to-b from-indigo-500 via-purple-500 to-cyan-400 transition-transform duration-[1000ms] ease-out sm:left-1/2"
+            className="education-progress absolute left-[15px] top-5 w-px origin-top bg-gradient-to-b from-indigo-500 via-purple-500 to-cyan-400 transition-transform duration-[850ms] ease-out sm:left-1/2"
             style={{
               height: "calc(100% - 40px)",
               transform: `translateX(-50%) scaleY(${isVisible ? 1 : 0})`,
               transformOrigin: "top",
+              willChange: isVisible ? "auto" : "transform",
             }}
           />
 
@@ -233,14 +323,15 @@ export default function Education() {
                         ? "border-white bg-emerald-400 shadow-[0_0_16px_rgba(52,211,153,0.55)]"
                         : `bg-indigo-400 shadow-[0_0_16px_rgba(99,102,241,0.65)] ${theme.dotBorder}`
                     } ${
-                      isVisible
+                      isVisible || reducedMotion
                         ? "scale-100 opacity-100"
                         : "scale-50 opacity-0"
                     }`}
                     style={{
-                      transitionDelay: isVisible
-                        ? `${150 + index * 100}ms`
-                        : "0ms",
+                      transitionDelay:
+                        isVisible && !reducedMotion
+                          ? `${150 + index * 100}ms`
+                          : "0ms",
                     }}
                   >
                     <span className="h-1 w-1 rounded-full bg-white" />
@@ -256,7 +347,7 @@ export default function Education() {
                     style={reveal(80 + index * 100, 15)}
                   >
                     <article
-                      className={`education-card group relative min-w-0 overflow-hidden rounded-[22px] border p-4 backdrop-blur-xl transition-colors duration-300 sm:rounded-[26px] sm:p-5 md:p-6 ${theme.card} ${
+                      className={`education-card group relative min-w-0 overflow-hidden rounded-[22px] border p-4 transition-colors duration-300 sm:rounded-[26px] sm:p-5 md:p-6 ${theme.card} ${
                         isLeft
                           ? "sm:mr-5 lg:mr-8"
                           : "sm:ml-5 lg:ml-8"
@@ -335,7 +426,7 @@ export default function Education() {
 
       <style>{`
         #education .education-card {
-          transform: none;
+          transform: translateZ(0);
           transform-origin: center center;
           transition:
             transform 200ms ease,
@@ -353,12 +444,12 @@ export default function Education() {
           }
         }
 
-        /* Reduce expensive blur and hover work on touch-first devices. */
+        /* Keep touch devices lightweight. */
         @media (hover: none), (pointer: coarse) {
           #education .education-card {
             transition:
-              border-color 200ms ease,
-              background-color 200ms ease;
+              border-color 180ms ease,
+              background-color 180ms ease;
           }
 
           #education .education-glow {

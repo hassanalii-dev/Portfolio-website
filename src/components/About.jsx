@@ -1,5 +1,5 @@
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useCallback } from "react";
 import { UserRound, MapPin, LaptopMinimal } from "lucide-react";
 
 const details = [
@@ -8,6 +8,12 @@ const details = [
   { label: "Current Degree", value: "BS Computer Science" },
   { label: "Field", value: "Computer Science" },
 ];
+
+const CARD_RESET =
+  "perspective(1200px) rotateX(0deg) rotateY(0deg)";
+
+const motionQuery = "(prefers-reduced-motion: reduce)";
+const coarsePointerQuery = "(pointer: coarse)";
 
 export default function About() {
   const sectionRef = useRef(null);
@@ -25,15 +31,17 @@ export default function About() {
       document.documentElement.dataset.theme === "light"
   );
 
-  // Sync website theme
+  // Sync theme without unnecessary React updates
   useEffect(() => {
     const root = document.documentElement;
 
     const syncTheme = () => {
-      setIsLight(root.dataset.theme === "light");
-    };
+      const nextTheme = root.dataset.theme === "light";
 
-    syncTheme();
+      setIsLight((previous) =>
+        previous === nextTheme ? previous : nextTheme
+      );
+    };
 
     root.addEventListener("portfolio-theme-change", syncTheme);
 
@@ -44,19 +52,18 @@ export default function About() {
       attributeFilter: ["data-theme"],
     });
 
+    syncTheme();
+
     return () => {
       root.removeEventListener("portfolio-theme-change", syncTheme);
       observer.disconnect();
     };
   }, []);
 
-  // Detect device animation capabilities once
+  // Detect animation capabilities
   useEffect(() => {
-    const reducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    );
-
-    const coarsePointer = window.matchMedia("(pointer: coarse)");
+    const reducedMotion = window.matchMedia(motionQuery);
+    const coarsePointer = window.matchMedia(coarsePointerQuery);
 
     const updateCapabilities = () => {
       canTiltRef.current =
@@ -74,15 +81,13 @@ export default function About() {
     };
   }, []);
 
-  // Reveal animation
+  // Reveal section only when needed
   useEffect(() => {
     const section = sectionRef.current;
 
     if (!section) return;
 
-    const reducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    );
+    const reducedMotion = window.matchMedia(motionQuery);
 
     if (
       reducedMotion.matches ||
@@ -111,61 +116,65 @@ export default function About() {
   }, []);
 
   // Cancel pending animation frame
-  const cancelTiltAnimation = () => {
+  const cancelTiltAnimation = useCallback(() => {
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
-  };
+  }, []);
 
-  // Desktop card tilt without React re-renders
-  const handlePointerMove = (event) => {
-    if (!canTiltRef.current || !cardRef.current) return;
+  // Desktop card tilt using requestAnimationFrame
+  const handlePointerMove = useCallback((event) => {
+    const card = cardRef.current;
 
-    const rect = cardRef.current.getBoundingClientRect();
+    if (!canTiltRef.current || !card) return;
+
+    const rect = card.getBoundingClientRect();
 
     if (!rect.width || !rect.height) return;
 
     const x = (event.clientX - rect.left) / rect.width;
     const y = (event.clientY - rect.top) / rect.height;
 
-    pendingTiltRef.current = {
-      x: (0.5 - y) * 2.5,
-      y: (x - 0.5) * 2.5,
-    };
+    pendingTiltRef.current.x = (0.5 - y) * 2.5;
+    pendingTiltRef.current.y = (x - 0.5) * 2.5;
 
     if (rafRef.current !== null) return;
 
     rafRef.current = requestAnimationFrame(() => {
-      const card = cardRef.current;
+      const currentCard = cardRef.current;
 
-      if (card) {
+      if (currentCard && canTiltRef.current) {
         const { x, y } = pendingTiltRef.current;
 
-        card.style.transform = `perspective(1200px) rotateX(${x}deg) rotateY(${y}deg)`;
+        currentCard.style.transform =
+          `perspective(1200px) rotateX(${x}deg) rotateY(${y}deg)`;
       }
 
       rafRef.current = null;
     });
-  };
+  }, []);
 
   // Smoothly reset card tilt
-  const resetTilt = () => {
+  const resetTilt = useCallback(() => {
     cancelTiltAnimation();
 
-    if (cardRef.current) {
-      cardRef.current.style.transform =
-        "perspective(1200px) rotateX(0deg) rotateY(0deg)";
-    }
-  };
+    pendingTiltRef.current.x = 0;
+    pendingTiltRef.current.y = 0;
 
-  // Cleanup
+    if (cardRef.current) {
+      cardRef.current.style.transform = CARD_RESET;
+    }
+  }, [cancelTiltAnimation]);
+
+  // Cleanup pending animation
   useEffect(() => {
     return () => {
       cancelTiltAnimation();
     };
-  }, []);
+  }, [cancelTiltAnimation]);
 
+  // Reveal animation
   const reveal = (delay = 0) => ({
     opacity: isVisible ? 1 : 0,
     transform: isVisible
@@ -291,7 +300,7 @@ export default function About() {
               onPointerLeave={resetTilt}
               className={`group relative overflow-hidden rounded-[26px] border p-4 transition-[background-color,border-color,box-shadow,transform] duration-500 ease-out hover:border-indigo-400/40 hover:shadow-[0_20px_55px_rgba(79,70,229,0.10)] min-[420px]:p-5 sm:rounded-[32px] sm:p-6 xl:p-7 ${colors.card}`}
               style={{
-                transform: "perspective(1200px) rotateX(0deg) rotateY(0deg)",
+                transform: CARD_RESET,
               }}
             >
               {/* Card atmosphere */}
