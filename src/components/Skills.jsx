@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Layers3 } from "lucide-react";
+import { Layers3 } from "lucide-react";
 
 const skillsList = [
   {
@@ -55,44 +55,47 @@ const skillsList = [
 export default function Skills() {
   const sectionRef = useRef(null);
   const [isVisible, setIsVisible] = useState(false);
-
-  // Dark / Light mode toggle sync only
   const [isLight, setIsLight] = useState(
     () => document.documentElement.dataset.theme === "light"
   );
 
+  // Keep the component synchronized with the site's existing theme system.
   useEffect(() => {
-    const updateTheme = (event) => {
-      const theme =
-        event.detail?.theme || document.documentElement.dataset.theme;
-
-      setIsLight(theme === "light");
+    const syncTheme = (theme) => {
+      const nextIsLight = theme === "light";
+      setIsLight((current) =>
+        current === nextIsLight ? current : nextIsLight
+      );
     };
 
-    window.addEventListener("portfolio-theme-change", updateTheme);
+    const handleThemeChange = (event) => {
+      syncTheme(
+        event.detail?.theme || document.documentElement.dataset.theme
+      );
+    };
 
     const themeObserver = new MutationObserver(() => {
-      setIsLight(document.documentElement.dataset.theme === "light");
+      syncTheme(document.documentElement.dataset.theme);
     });
 
+    window.addEventListener("portfolio-theme-change", handleThemeChange);
     themeObserver.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["data-theme"],
     });
 
     return () => {
-      window.removeEventListener("portfolio-theme-change", updateTheme);
+      window.removeEventListener("portfolio-theme-change", handleThemeChange);
       themeObserver.disconnect();
     };
   }, []);
 
-  // Scroll reveal animation — unchanged
+  // Reveal the section once, when it approaches the viewport.
   useEffect(() => {
     const section = sectionRef.current;
-
     if (!section) return;
 
-    const reduceMotion = window.matchMedia(
+    const reduceMotion = window.matchMedia?.(
       "(prefers-reduced-motion: reduce)"
     ).matches;
 
@@ -115,19 +118,17 @@ export default function Skills() {
     );
 
     observer.observe(section);
-
     return () => observer.disconnect();
   }, []);
 
-  // Original reveal animation — unchanged
   const reveal = (delay = 0) => ({
     opacity: isVisible ? 1 : 0,
     transform: isVisible
       ? "translate3d(0, 0, 0)"
       : "translate3d(0, 15px, 0)",
     transition: `
-      opacity 500ms ease ${delay}ms,
-      transform 500ms ease ${delay}ms
+      opacity 450ms ease ${delay}ms,
+      transform 450ms ease ${delay}ms
     `,
   });
 
@@ -137,15 +138,15 @@ export default function Skills() {
       id="skills"
       className="relative isolate overflow-hidden py-16 sm:py-20 md:py-24 lg:py-28"
     >
-      {/* Ambient background glow — unchanged */}
+      {/* Ambient background glows */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute left-1/2 top-20 -z-10 h-56 w-56 -translate-x-1/2 rounded-full bg-indigo-600/[0.08] blur-[90px] sm:top-24 sm:h-72 sm:w-72 sm:blur-[110px]"
+        className="skills-ambient pointer-events-none absolute left-1/2 top-20 -z-10 h-56 w-56 -translate-x-1/2 rounded-full bg-indigo-600/[0.08] blur-[90px] sm:top-24 sm:h-72 sm:w-72 sm:blur-[110px]"
       />
 
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -left-24 bottom-10 -z-10 h-52 w-52 rounded-full bg-cyan-500/[0.05] blur-[90px] sm:h-72 sm:w-72"
+        className="skills-ambient pointer-events-none absolute -left-24 bottom-10 -z-10 h-52 w-52 rounded-full bg-cyan-500/[0.05] blur-[90px] sm:h-72 sm:w-72"
       />
 
       <div className="relative mx-auto w-full max-w-[1250px] px-5 sm:px-8">
@@ -179,30 +180,30 @@ export default function Skills() {
           <div className="mx-auto mt-6 h-px w-20 bg-gradient-to-r from-transparent via-indigo-400 to-transparent sm:mt-7 sm:w-24" />
         </div>
 
-        {/* Responsive skills grid — unchanged */}
+        {/* Responsive skills grid */}
         <div className="mx-auto grid w-full max-w-[1500px] grid-cols-1 gap-4 min-[520px]:grid-cols-2 sm:gap-5 lg:grid-cols-3 lg:gap-6">
           {skillsList.map((skill, index) => (
             <article
-              key={skill.title}
+              key={skill.number}
               style={{
                 opacity: isVisible ? 1 : 0,
                 translate: isVisible ? "0 0" : "0 15px",
                 transition: `
-                  opacity 500ms ease ${100 + index * 60}ms,
-                  translate 500ms ease ${100 + index * 60}ms,
-                  transform 300ms ease,
-                  border-color 250ms ease,
-                  background-color 250ms ease,
-                  box-shadow 250ms ease
+                  opacity 450ms ease ${100 + index * 55}ms,
+                  translate 450ms ease ${100 + index * 55}ms,
+                  transform 280ms ease,
+                  border-color 220ms ease,
+                  background-color 220ms ease,
+                  box-shadow 220ms ease
                 `,
               }}
-              className={`skill-card group relative isolate min-w-0 overflow-hidden rounded-2xl border p-5 backdrop-blur-xl sm:rounded-[22px] sm:p-6 ${skill.glow} ${
+              className={`skill-card group relative isolate min-w-0 overflow-hidden rounded-2xl border p-5 sm:rounded-[22px] sm:p-6 ${skill.glow} ${
                 isLight
                   ? "border-slate-200 bg-white/80"
                   : "border-white/[0.09] bg-slate-900/55"
               }`}
             >
-              {/* Subtle corner glow — unchanged */}
+              {/* Subtle corner glow */}
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute -right-10 -top-10 -z-10 h-28 w-28 rounded-full bg-indigo-500/[0.07] blur-2xl transition-colors duration-200 group-hover:bg-cyan-400/[0.10]"
@@ -210,23 +211,27 @@ export default function Skills() {
 
               {/* Technology icon */}
               <div className="flex items-start justify-between gap-3">
-                <div className="flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-[20px] border border-indigo-300/10 bg-gradient-to-br from-indigo-500/20 to-cyan-400/10 shadow-inner transition-all duration-300 group-hover:scale-105 group-hover:border-indigo-300/30">
+                <div className="skill-icon-box flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-[20px] border border-indigo-300/10 bg-gradient-to-br from-indigo-500/20 to-cyan-400/10 shadow-inner transition-all duration-300 group-hover:scale-105 group-hover:border-indigo-300/30">
                   <img
                     src={skill.image}
                     alt={`${skill.title} logo`}
                     width="38"
                     height="38"
                     loading="lazy"
+                    decoding="async"
+                    fetchPriority="low"
                     className="h-9 w-9 object-contain transition-transform duration-300 group-hover:scale-110"
                     onError={(event) => {
-                      event.currentTarget.style.display = "none";
+                      event.currentTarget.style.visibility = "hidden";
                     }}
                   />
                 </div>
 
                 <span
                   className={`pt-1 font-mono text-[11px] tracking-widest transition-colors duration-200 group-hover:text-indigo-400 sm:text-xs ${
-                    isLight ? "text-slate-400" : "text-slate-600 group-hover:text-indigo-300"
+                    isLight
+                      ? "text-slate-400"
+                      : "text-slate-600 group-hover:text-indigo-300"
                   }`}
                 >
                   {skill.number}
@@ -258,7 +263,6 @@ export default function Skills() {
         </div>
       </div>
 
-      {/* Hover animation and accessibility — unchanged except theme background */}
       <style>{`
         #skills .skill-card {
           transform: translate3d(0, 0, 0) scale(1);
@@ -266,25 +270,25 @@ export default function Skills() {
           backface-visibility: hidden;
           -webkit-backface-visibility: hidden;
           transition:
-            transform 300ms ease,
-            border-color 250ms ease,
-            background-color 250ms ease,
-            box-shadow 250ms ease;
+            transform 280ms ease,
+            border-color 220ms ease,
+            background-color 220ms ease,
+            box-shadow 220ms ease;
         }
 
-        @media (hover: hover) and (pointer: fine) {
+        @media (hover: hover) and (pointer: fine) and (min-width: 640px) {
           #skills .skill-card:hover {
-            transform: translate3d(0, -2px, 0) scale(1.015);
+            transform: translate3d(0, -2px, 0) scale(1.012);
             border-color: rgba(129, 140, 248, 0.3);
             background-color: ${
               isLight
                 ? "rgba(255, 255, 255, 0.96)"
                 : "rgba(15, 23, 42, 0.8)"
             };
-            box-shadow: 0 15px 40px ${
+            box-shadow: 0 12px 32px ${
               isLight
-                ? "rgba(99, 102, 241, 0.10)"
-                : "rgba(0, 0, 0, 0.14)"
+                ? "rgba(99, 102, 241, 0.09)"
+                : "rgba(0, 0, 0, 0.12)"
             };
           }
         }
@@ -293,15 +297,30 @@ export default function Skills() {
           border-color: rgba(129, 140, 248, 0.3);
         }
 
+        @media (max-width: 639px), (pointer: coarse) {
+          #skills .skills-ambient {
+            filter: blur(55px);
+            opacity: 0.7;
+          }
+
+          #skills .skill-card {
+            backdrop-filter: none;
+            -webkit-backdrop-filter: none;
+          }
+        }
+
         @media (prefers-reduced-motion: reduce) {
           #skills .skill-card,
-          #skills .skill-card * {
+          #skills .skill-card *,
+          #skills .skills-ambient {
             transition: none !important;
             animation: none !important;
           }
 
-          #skills .skill-card:hover {
-            transform: none;
+          #skills .skill-card,
+          #skills .skill-card:hover,
+          #skills .skill-icon-box {
+            transform: none !important;
           }
         }
       `}</style>

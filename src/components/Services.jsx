@@ -1,14 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import {
-  BriefcaseBusiness,
-  Code2,
-  Server,
-  Layers3,
-  Smartphone,
-  Database,
-  Plug,
-  ArrowUpRight,
-} from "lucide-react";
+import { BriefcaseBusiness } from "lucide-react";
 
 const servicesList = [
   {
@@ -55,41 +46,37 @@ const servicesList = [
   },
 ];
 
+const revealTransition = "opacity 500ms ease, translate 500ms ease";
+
 export default function Services() {
   const sectionRef = useRef(null);
   const [isVisible, setIsVisible] = useState(false);
-
-  // Dark / Light mode toggle sync only
   const [isLight, setIsLight] = useState(
     () => document.documentElement.dataset.theme === "light"
   );
 
+  // Observe the theme attribute once; this also catches theme changes
+  // made outside this component without needing a second event listener.
   useEffect(() => {
-    const updateTheme = (event) => {
-      const theme =
-        event.detail?.theme || document.documentElement.dataset.theme;
+    const root = document.documentElement;
 
-      setIsLight(theme === "light");
+    const updateTheme = () => {
+      setIsLight(root.dataset.theme === "light");
     };
 
-    window.addEventListener("portfolio-theme-change", updateTheme);
+    updateTheme();
 
-    const themeObserver = new MutationObserver(() => {
-      setIsLight(document.documentElement.dataset.theme === "light");
-    });
+    const themeObserver = new MutationObserver(updateTheme);
 
-    themeObserver.observe(document.documentElement, {
+    themeObserver.observe(root, {
       attributes: true,
       attributeFilter: ["data-theme"],
     });
 
-    return () => {
-      window.removeEventListener("portfolio-theme-change", updateTheme);
-      themeObserver.disconnect();
-    };
+    return () => themeObserver.disconnect();
   }, []);
 
-  // Smooth scroll reveal — unchanged
+  // Reveal the section only when it approaches the viewport.
   useEffect(() => {
     const section = sectionRef.current;
 
@@ -106,10 +93,10 @@ export default function Services() {
 
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting) {
-          setIsVisible(true);
-          observer.unobserve(entry.target);
-        }
+        if (!entry.isIntersecting) return;
+
+        setIsVisible(true);
+        observer.unobserve(entry.target);
       },
       {
         threshold: 0.08,
@@ -122,13 +109,19 @@ export default function Services() {
     return () => observer.disconnect();
   }, []);
 
+  const revealStyle = {
+    opacity: isVisible ? 1 : 0,
+    translate: isVisible ? "0 0" : "0 15px",
+    transition: revealTransition,
+  };
+
   return (
     <section
       ref={sectionRef}
       id="services"
       className="relative isolate overflow-hidden py-16 sm:py-20 md:py-24 lg:py-28"
     >
-      {/* Ambient background glow — unchanged */}
+      {/* Ambient background glow */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -left-28 top-32 -z-10 h-56 w-56 rounded-full bg-violet-600/[0.08] blur-[90px] sm:-left-32 sm:h-80 sm:w-80 sm:blur-[110px]"
@@ -142,18 +135,11 @@ export default function Services() {
       <div className="relative mx-auto w-full max-w-[1250px] px-5 sm:px-8">
         {/* Section heading */}
         <div
-          style={{
-            opacity: isVisible ? 1 : 0,
-            translate: isVisible ? "0 0" : "0 15px",
-            transition: `
-              opacity 500ms ease,
-              translate 500ms ease
-            `,
-          }}
+          style={revealStyle}
           className="mx-auto mb-10 max-w-2xl text-center sm:mb-14 md:mb-16"
         >
           <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-indigo-400/20 bg-indigo-400/[0.07] px-3 py-2 text-[10px] font-semibold uppercase tracking-[2.5px] text-indigo-500 min-[420px]:px-4 sm:text-xs sm:tracking-[3px]">
-            <BriefcaseBusiness size={15} />
+            <BriefcaseBusiness size={15} aria-hidden="true" />
             What I Do
           </span>
 
@@ -177,14 +163,13 @@ export default function Services() {
           <div className="mx-auto mt-6 h-px w-20 bg-gradient-to-r from-transparent via-indigo-400 to-transparent sm:mt-7 sm:w-24" />
         </div>
 
-        {/* Responsive services grid — unchanged */}
+        {/* Responsive services grid */}
         <div className="mx-auto grid w-full max-w-[1250px] grid-cols-1 gap-4 min-[520px]:grid-cols-2 sm:gap-5 lg:grid-cols-3 lg:gap-6">
           {servicesList.map((service, index) => (
             <article
               key={service.number}
               style={{
-                opacity: isVisible ? 1 : 0,
-                translate: isVisible ? "0 0" : "0 15px",
+                ...revealStyle,
                 transition: `
                   opacity 500ms ease ${100 + index * 60}ms,
                   translate 500ms ease ${100 + index * 60}ms,
@@ -200,7 +185,7 @@ export default function Services() {
                   : "border-white/[0.09] bg-slate-900/50"
               }`}
             >
-              {/* Subtle hover glow — unchanged */}
+              {/* Subtle hover glow */}
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute -right-12 -top-12 -z-10 h-36 w-36 rounded-full bg-indigo-500/[0.07] blur-3xl transition-colors duration-200 group-hover:bg-cyan-400/[0.10]"
@@ -220,6 +205,8 @@ export default function Services() {
                     alt={`${service.title} icon`}
                     loading="lazy"
                     decoding="async"
+                    width="44"
+                    height="44"
                     className="service-logo h-11 w-11 object-contain"
                     onError={(event) => {
                       event.currentTarget.style.visibility = "hidden";
@@ -277,7 +264,7 @@ export default function Services() {
         </div>
       </div>
 
-      {/* Original hover animation — unchanged except theme background */}
+      {/* Desktop hover effect and reduced-motion support */}
       <style>{`
         #services .service-card {
           transform: translate3d(0, 0, 0) scale(1);

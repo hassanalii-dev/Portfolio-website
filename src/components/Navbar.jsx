@@ -1,11 +1,5 @@
-import React, { useEffect, useState } from "react";
-import {
-  Menu,
-  X,
-  ArrowUpRight,
-  Sun,
-  Moon,
-} from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowUpRight, Sun, Moon } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 const navLinks = [
@@ -18,6 +12,58 @@ const navLinks = [
   { label: "Contact", href: "/contact", section: "contact" },
 ];
 
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+const DESKTOP_QUERY = "(min-width: 768px)";
+
+function getInitialTheme() {
+  if (typeof document === "undefined") return false;
+  try {
+    return (
+      document.documentElement.dataset.theme === "light" ||
+      localStorage.getItem("portfolio-theme") === "light"
+    );
+  } catch {
+    return document.documentElement.dataset.theme === "light";
+  }
+}
+
+function ThemeToggle({ isLight, onToggle, mobile = false }) {
+  const label = isLight ? "Switch to dark mode" : "Switch to light mode";
+
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-label={label}
+      aria-pressed={isLight}
+      title={label}
+      className={`group relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl border transition-all duration-300 ${
+        mobile ? "h-11 w-11" : "h-10 w-10"
+      } ${
+        isLight
+          ? "border-indigo-200 bg-white text-indigo-600 shadow-sm hover:border-purple-300 hover:bg-indigo-50"
+          : "border-indigo-400/20 bg-[#080b1b] text-cyan-300 shadow-[0_0_16px_rgba(139,92,246,0.10)] hover:border-cyan-400/50 hover:bg-indigo-500/10 hover:shadow-[0_0_20px_rgba(139,92,246,0.2)]"
+      }`}
+    >
+      <span className="pointer-events-none absolute inset-0 rounded-xl bg-gradient-to-br from-purple-500/10 via-transparent to-cyan-400/10 opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
+      <Sun
+        size={19}
+        strokeWidth={1.8}
+        className={`absolute transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          isLight ? "rotate-0 scale-100 opacity-100" : "-rotate-180 scale-50 opacity-0"
+        }`}
+      />
+      <Moon
+        size={19}
+        strokeWidth={1.8}
+        className={`absolute transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          isLight ? "rotate-180 scale-50 opacity-0" : "rotate-0 scale-100 opacity-100"
+        }`}
+      />
+    </button>
+  );
+}
+
 export default function Navbar() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -25,266 +71,214 @@ export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeSection, setActiveSection] = useState("home");
   const [scrolled, setScrolled] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const [isLight, setIsLight] = useState(getInitialTheme);
+  const scrollFrameRef = useRef(0);
+  const themeRef = useRef(isLight);
 
-  const [isLight, setIsLight] = useState(() => {
-    try {
-      return (
-        document.documentElement.dataset.theme === "light" ||
-        localStorage.getItem("portfolio-theme") === "light"
-      );
-    } catch {
-      return document.documentElement.dataset.theme === "light";
-    }
-  });
+  // Navbar entrance animation.
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => setMounted(true));
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
 
-  // Theme synchronization.
+  // Keep the document theme in sync only when its value actually changes.
   useEffect(() => {
     const root = document.documentElement;
     const theme = isLight ? "light" : "dark";
+    themeRef.current = isLight;
 
-    root.dataset.theme = theme;
+    if (root.dataset.theme !== theme) root.dataset.theme = theme;
     root.classList.toggle("light-mode", isLight);
 
     try {
-      localStorage.setItem("portfolio-theme", theme);
-    } catch {
-      // Theme works without localStorage.
-    }
+      if (localStorage.getItem("portfolio-theme") !== theme) {
+        localStorage.setItem("portfolio-theme", theme);
+      }
+    } catch {}
 
     window.dispatchEvent(
-      new CustomEvent("portfolio-theme-change", {
-        detail: { theme },
-      })
+      new CustomEvent("portfolio-theme-change", { detail: { theme } })
     );
   }, [isLight]);
 
-  // Listen for theme changes from other components.
+  // Listen for theme changes made by other components or directly on the root.
   useEffect(() => {
-    const updateTheme = (event) => {
-      const theme =
-        event.detail?.theme ||
-        document.documentElement.dataset.theme;
-
-      setIsLight(theme === "light");
+    const syncTheme = (theme) => {
+      const nextIsLight = theme === "light";
+      if (themeRef.current !== nextIsLight) {
+        themeRef.current = nextIsLight;
+        setIsLight(nextIsLight);
+      }
     };
 
-    window.addEventListener("portfolio-theme-change", updateTheme);
+    const handleThemeEvent = (event) => {
+      syncTheme(
+        event.detail?.theme || document.documentElement.dataset.theme
+      );
+    };
 
     const observer = new MutationObserver(() => {
-      const theme =
-        document.documentElement.dataset.theme === "light";
-
-      setIsLight((previous) =>
-        previous === theme ? previous : theme
-      );
+      syncTheme(document.documentElement.dataset.theme);
     });
 
+    window.addEventListener("portfolio-theme-change", handleThemeEvent);
     observer.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["data-theme"],
     });
 
     return () => {
-      window.removeEventListener("portfolio-theme-change", updateTheme);
+      window.removeEventListener("portfolio-theme-change", handleThemeEvent);
       observer.disconnect();
     };
   }, []);
 
-  const toggleTheme = () => {
+  const toggleTheme = useCallback(() => {
     setIsLight((previous) => !previous);
-  };
+  }, []);
 
-  const closeMenu = () => {
+  const closeMenu = useCallback(() => {
     setMenuOpen(false);
-  };
+  }, []);
 
-  // Navigate without adding a hash to the URL.
-  const handleNavigation = (link) => {
-    closeMenu();
+  const handleNavigation = useCallback(
+    (link) => {
+      closeMenu();
+      const reduceMotion = window.matchMedia(REDUCED_MOTION_QUERY).matches;
 
-    if (location.pathname !== link.href) {
-      navigate(link.href);
-    } else {
+      if (location.pathname !== link.href) {
+        navigate(link.href);
+        return;
+      }
+
       const section = document.getElementById(link.section);
-
       if (section) {
         section.scrollIntoView({
-          behavior: window.matchMedia(
-            "(prefers-reduced-motion: reduce)"
-          ).matches
-            ? "auto"
-            : "smooth",
+          behavior: reduceMotion ? "auto" : "smooth",
           block: "start",
         });
       } else {
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        window.scrollTo({
+          top: 0,
+          behavior: reduceMotion ? "auto" : "smooth",
+        });
       }
-    }
-  };
+    },
+    [closeMenu, location.pathname, navigate]
+  );
 
-  // Navbar scroll effect and active section.
+  // Batch scroll calculations to one animation frame.
   useEffect(() => {
+    const reduceMotion = window.matchMedia(REDUCED_MOTION_QUERY);
     let ticking = false;
-    let frameId;
+
+    const updateScrollState = () => {
+      scrollFrameRef.current = 0;
+      setScrolled(window.scrollY > 24);
+
+      if (location.pathname === "/") {
+        const marker = 170;
+        let current = "home";
+
+        for (const link of navLinks) {
+          const section = document.getElementById(link.section);
+          if (section && section.getBoundingClientRect().top <= marker) {
+            current = link.section;
+          }
+        }
+
+        setActiveSection((previous) =>
+          previous === current ? previous : current
+        );
+      }
+      ticking = false;
+    };
 
     const handleScroll = () => {
       if (ticking) return;
-
       ticking = true;
-
-      frameId = window.requestAnimationFrame(() => {
-        setScrolled(window.scrollY > 24);
-
-        if (location.pathname === "/") {
-          const marker = 170;
-          let current = "home";
-
-          navLinks.forEach((link) => {
-            const section = document.getElementById(link.section);
-
-            if (
-              section &&
-              section.getBoundingClientRect().top <= marker
-            ) {
-              current = link.section;
-            }
-          });
-
-          setActiveSection(current);
-        }
-
-        ticking = false;
-      });
+      scrollFrameRef.current = window.requestAnimationFrame(updateScrollState);
     };
 
     handleScroll();
-
-    window.addEventListener("scroll", handleScroll, {
-      passive: true,
-    });
-    window.addEventListener("resize", handleScroll);
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("resize", handleScroll, { passive: true });
 
     return () => {
       window.removeEventListener("scroll", handleScroll);
       window.removeEventListener("resize", handleScroll);
-
-      if (frameId) {
-        window.cancelAnimationFrame(frameId);
+      if (scrollFrameRef.current) {
+        window.cancelAnimationFrame(scrollFrameRef.current);
+        scrollFrameRef.current = 0;
       }
     };
   }, [location.pathname]);
 
-  // Update the active navigation item when the URL changes.
+  // Update active navigation and close the mobile menu on route changes.
   useEffect(() => {
     const currentLink = navLinks.find(
       (link) => link.href === location.pathname
     );
-
     setActiveSection(currentLink?.section || "home");
     closeMenu();
-  }, [location.pathname]);
+  }, [location.pathname, closeMenu]);
 
-  // Close on Escape or desktop breakpoint.
+  // Close the menu with Escape or when the desktop breakpoint is reached.
   useEffect(() => {
     const handleKeyDown = (event) => {
       if (event.key === "Escape") closeMenu();
     };
-
-    const handleResize = () => {
-      if (window.innerWidth >= 768) closeMenu();
+    const desktopMedia = window.matchMedia(DESKTOP_QUERY);
+    const handleDesktopChange = (event) => {
+      if (event.matches) closeMenu();
     };
 
     window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("resize", handleResize);
+    desktopMedia.addEventListener?.("change", handleDesktopChange);
+    // Fallback for older browsers that only support addListener.
+    if (!desktopMedia.addEventListener) {
+      desktopMedia.addListener(handleDesktopChange);
+    }
 
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("resize", handleResize);
+      desktopMedia.removeEventListener?.("change", handleDesktopChange);
+      if (!desktopMedia.removeEventListener) {
+        desktopMedia.removeListener(handleDesktopChange);
+      }
     };
-  }, []);
+  }, [closeMenu]);
 
-  // Prevent background scrolling while the mobile menu is open.
+  // Lock background scrolling while the mobile menu is open.
   useEffect(() => {
-    if (!menuOpen) return;
-
+    if (!menuOpen) return undefined;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-
     return () => {
       document.body.style.overflow = previousOverflow;
     };
   }, [menuOpen]);
 
-  const ThemeToggle = ({ mobile = false }) => (
-    <button
-      type="button"
-      onClick={toggleTheme}
-      aria-label={
-        isLight ? "Switch to dark mode" : "Switch to light mode"
-      }
-      aria-pressed={isLight}
-      title={isLight ? "Switch to dark mode" : "Switch to light mode"}
-      style={{ cursor: "default" }}
-      className={`group relative inline-flex shrink-0 cursor-default items-center justify-center
-        overflow-hidden rounded-xl border
-        transition-[background-color,border-color,color,box-shadow]
-        duration-300 ease-out
-        focus-visible:outline-none focus-visible:ring-2
-        focus-visible:ring-cyan-400
-        ${mobile ? "h-11 w-11" : "h-10 w-10"}
-        ${
-          isLight
-            ? "border-indigo-200 bg-white text-indigo-600 shadow-sm shadow-indigo-100 hover:border-purple-300 hover:bg-indigo-50"
-            : "border-indigo-400/20 bg-[#080b1b] text-cyan-300 shadow-[0_0_16px_rgba(139,92,246,0.10)] hover:border-cyan-400/50 hover:bg-indigo-500/10 hover:shadow-[0_0_18px_rgba(139,92,246,0.18)]"
-        }`}
-    >
-      <span className="pointer-events-none absolute inset-0 rounded-xl bg-gradient-to-br from-purple-500/[0.08] via-transparent to-cyan-400/[0.08] opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
-
-      <span className="relative flex h-5 w-5 items-center justify-center">
-        <Sun
-          size={19}
-          strokeWidth={1.8}
-          className={`absolute transition-all duration-300 ease-out ${
-            isLight
-              ? "rotate-0 scale-100 opacity-100"
-              : "-rotate-90 scale-50 opacity-0"
-          }`}
-        />
-
-        <Moon
-          size={19}
-          strokeWidth={1.8}
-          className={`absolute transition-all duration-300 ease-out ${
-            isLight
-              ? "rotate-90 scale-50 opacity-0"
-              : "rotate-0 scale-100 opacity-100"
-          }`}
-        />
-      </span>
-    </button>
-  );
-
   return (
     <>
       <header
-        className={`fixed inset-x-0 top-0 z-50 border-b
-          transition-[background-color,border-color,box-shadow,backdrop-filter]
-          duration-300 ease-out ${
-            isLight
-              ? scrolled
-                ? "border-slate-200 bg-white/95 shadow-lg shadow-slate-200/40 backdrop-blur-2xl"
-                : "border-slate-200/70 bg-white/80 backdrop-blur-xl"
-              : scrolled
-                ? "border-white/[0.09] bg-[#050816]/95 shadow-lg shadow-black/20 backdrop-blur-2xl"
-                : "border-white/[0.05] bg-[#050816]/70 backdrop-blur-xl"
-          }`}
+        className={`fixed inset-x-0 top-0 z-50 border-b transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          mounted ? "translate-y-0 opacity-100" : "-translate-y-full opacity-0"
+        } ${
+          isLight
+            ? scrolled
+              ? "border-slate-200 bg-white/95 shadow-lg shadow-slate-200/40 backdrop-blur-2xl"
+              : "border-slate-200/70 bg-white/80 backdrop-blur-xl"
+            : scrolled
+              ? "border-white/[0.09] bg-[#050816]/95 shadow-lg shadow-black/20 backdrop-blur-2xl"
+              : "border-white/[0.05] bg-[#050816]/70 backdrop-blur-xl"
+        }`}
       >
         <div
-          className={`pointer-events-none absolute inset-x-0 bottom-0 h-px
-            bg-gradient-to-r from-transparent via-indigo-400/40 to-transparent
-            transition-opacity duration-300 ${
-              scrolled ? "opacity-100" : "opacity-0"
-            }`}
+          className={`pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-indigo-400/60 to-transparent transition-opacity duration-700 ${
+            scrolled ? "opacity-100" : "opacity-0"
+          }`}
         />
 
         <div className="mx-auto flex min-h-[76px] max-w-[1250px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
@@ -293,13 +287,12 @@ export default function Navbar() {
             type="button"
             onClick={() => handleNavigation(navLinks[0])}
             aria-label="Hassan Ali home"
-            className="group relative z-[60] flex min-w-0 shrink-0 cursor-pointer items-center gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="group relative z-[60] flex min-w-0 shrink-0 items-center gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             <span className="flex min-w-0 flex-col justify-center leading-none">
-              <span className="bg-gradient-to-r from-indigo-400 via-purple-400 to-cyan-400 bg-clip-text text-[23px] font-bold tracking-tight text-transparent transition-all duration-300 group-hover:brightness-125 sm:text-[25px]">
+              <span className="bg-gradient-to-r from-indigo-400 via-purple-400 to-cyan-400 bg-clip-text text-[23px] font-bold tracking-tight text-transparent transition-all duration-500 group-hover:brightness-125 sm:text-[25px]">
                 Hassan
               </span>
-
               <span
                 className={`mt-[7px] whitespace-nowrap text-[8px] font-semibold uppercase tracking-[1.5px] transition-colors duration-300 sm:text-[9px] sm:tracking-[2px] ${
                   isLight ? "text-slate-500" : "text-slate-400"
@@ -317,14 +310,13 @@ export default function Navbar() {
           >
             {navLinks.map((link) => {
               const isActive = activeSection === link.section;
-
               return (
                 <button
                   key={link.href}
                   type="button"
                   onClick={() => handleNavigation(link)}
                   aria-current={isActive ? "page" : undefined}
-                  className={`group relative cursor-pointer whitespace-nowrap rounded-lg px-2 py-2.5 text-[12px] font-medium transition-colors duration-200 lg:px-3 lg:text-[13px] ${
+                  className={`group relative cursor-pointer whitespace-nowrap rounded-lg px-2 py-2.5 text-[12px] font-medium transition-all duration-300 lg:px-3 lg:text-[13px] ${
                     isActive
                       ? "text-cyan-500"
                       : isLight
@@ -332,13 +324,12 @@ export default function Navbar() {
                         : "text-slate-400 hover:bg-white/[0.04] hover:text-white"
                   }`}
                 >
-                  <span className="relative z-10">{link.label}</span>
-
+                  <span className="relative z-10 inline-block transition-transform duration-300 group-hover:-translate-y-0.5">
+                    {link.label}
+                  </span>
                   <span
-                    className={`absolute inset-x-2 bottom-1 h-[2px] origin-center rounded-full bg-gradient-to-r from-indigo-400 to-cyan-400 transition-transform duration-300 lg:inset-x-3 ${
-                      isActive
-                        ? "scale-x-100 opacity-100"
-                        : "scale-x-0 opacity-0 group-hover:scale-x-100 group-hover:opacity-70"
+                    className={`absolute inset-x-2 bottom-1 h-[2px] origin-center rounded-full bg-gradient-to-r from-indigo-400 to-cyan-400 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] lg:inset-x-3 ${
+                      isActive ? "scale-x-100" : "scale-x-0 group-hover:scale-x-100"
                     }`}
                   />
                 </button>
@@ -348,61 +339,53 @@ export default function Navbar() {
 
           {/* Desktop Actions */}
           <div className="hidden shrink-0 items-center gap-2 md:flex lg:gap-3">
-            <ThemeToggle />
-
+            <ThemeToggle isLight={isLight} onToggle={toggleTheme} />
             <button
               type="button"
               onClick={() => handleNavigation(navLinks[6])}
-              className={`group inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 lg:px-4 ${
+              className={`group inline-flex items-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-all duration-300 hover:-translate-y-0.5 active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 lg:px-4 ${
                 isLight
-                  ? "border-indigo-200 bg-indigo-50 text-indigo-700 hover:border-cyan-300 hover:bg-cyan-50 hover:text-cyan-700"
-                  : "border-indigo-400/25 bg-indigo-500/[0.08] text-indigo-200 hover:border-cyan-400/40 hover:bg-cyan-400/10 hover:text-cyan-200"
+                  ? "border-indigo-200 bg-indigo-50 text-indigo-700 hover:border-cyan-300 hover:bg-cyan-50 hover:text-cyan-700 hover:shadow-lg hover:shadow-cyan-500/10"
+                  : "border-indigo-400/25 bg-indigo-500/[0.08] text-indigo-200 hover:border-cyan-400/40 hover:bg-cyan-400/10 hover:text-cyan-200 hover:shadow-lg hover:shadow-cyan-500/10"
               }`}
             >
               Let's Talk
               <ArrowUpRight
                 size={15}
-                className="transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+                className="transition-transform duration-300 group-hover:-translate-y-1 group-hover:translate-x-1"
               />
             </button>
           </div>
 
-          {/* Mobile / Tablet Actions */}
+          {/* Mobile Actions */}
           <div className="flex shrink-0 items-center gap-2 md:hidden">
-            <ThemeToggle mobile />
-
+            <ThemeToggle isLight={isLight} onToggle={toggleTheme} mobile />
             <button
               type="button"
               onClick={() => setMenuOpen((previous) => !previous)}
-              className={`group relative z-[60] flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border transition-[background-color,border-color,color] duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+              className={`relative z-[60] flex h-11 w-11 items-center justify-center rounded-xl border transition-all duration-300 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 isLight
                   ? "border-slate-300 bg-white text-slate-800 hover:border-indigo-300 hover:bg-indigo-50"
-                  : "border-white/10 bg-white/[0.04] text-white hover:border-indigo-400/40 hover:bg-indigo-500/10"
+                  : "border-white/10 bg-white/[0.04] text-white hover:border-cyan-400/40 hover:bg-indigo-500/10"
               }`}
-              aria-label={
-                menuOpen ? "Close navigation menu" : "Open navigation menu"
-              }
+              aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
               aria-expanded={menuOpen}
               aria-controls="mobile-navigation"
             >
               <span className="relative flex h-6 w-6 items-center justify-center">
-                <Menu
-                  size={22}
-                  strokeWidth={1.8}
-                  className={`absolute transition-[transform,opacity] duration-300 ease-out ${
-                    menuOpen
-                      ? "rotate-90 scale-75 opacity-0"
-                      : "rotate-0 scale-100 opacity-100"
+                <span
+                  className={`absolute h-[2px] w-[22px] rounded-full bg-current transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    menuOpen ? "translate-y-0 rotate-45" : "-translate-y-[7px] rotate-0"
                   }`}
                 />
-
-                <X
-                  size={22}
-                  strokeWidth={1.8}
-                  className={`absolute transition-[transform,opacity] duration-300 ease-out ${
-                    menuOpen
-                      ? "rotate-0 scale-100 opacity-100"
-                      : "-rotate-90 scale-75 opacity-0"
+                <span
+                  className={`absolute h-[2px] w-[22px] rounded-full bg-current transition-all duration-300 ease-in-out ${
+                    menuOpen ? "scale-x-0 opacity-0" : "scale-x-100 opacity-100"
+                  }`}
+                />
+                <span
+                  className={`absolute h-[2px] w-[22px] rounded-full bg-current transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    menuOpen ? "translate-y-0 -rotate-45" : "translate-y-[7px] rotate-0"
                   }`}
                 />
               </span>
@@ -411,42 +394,42 @@ export default function Navbar() {
         </div>
       </header>
 
-      {/* Mobile backdrop */}
+      {/* Mobile Backdrop */}
       <button
         type="button"
         onClick={closeMenu}
         tabIndex={menuOpen ? 0 : -1}
         aria-label="Close navigation menu"
         aria-hidden={!menuOpen}
-        className={`fixed inset-0 z-40 cursor-pointer md:hidden ${
+        className={`fixed inset-0 z-30 transition-[opacity,visibility,backdrop-filter] duration-700 ease-out md:hidden ${
           isLight ? "bg-slate-900/30" : "bg-black/60"
         } ${
           menuOpen
-            ? "pointer-events-auto visible opacity-100 backdrop-blur-sm"
-            : "pointer-events-none invisible opacity-0"
-        } transition-[opacity,visibility,background-color] duration-300 ease-out motion-reduce:transition-none`}
+            ? "visible pointer-events-auto opacity-100 backdrop-blur-sm"
+            : "invisible pointer-events-none opacity-0 backdrop-blur-0"
+        } motion-reduce:transition-none`}
       />
 
-      {/* Mobile Navigation Panel */}
+      {/* Full Screen Mobile Navigation */}
       <nav
         id="mobile-navigation"
         aria-label="Mobile navigation"
         aria-hidden={!menuOpen}
-        className={`fixed inset-x-0 top-[76px] z-40 max-h-[calc(100dvh-76px)] overflow-y-auto overscroll-contain border-b px-4 pb-6 pt-4 shadow-2xl backdrop-blur-2xl sm:px-6 sm:pb-7 sm:pt-5 md:hidden ${
+        inert={!menuOpen}
+        className={`fixed inset-x-0 top-[76px] bottom-0 z-40 overflow-y-auto overscroll-contain border-t shadow-2xl backdrop-blur-2xl md:hidden ${
           isLight
-            ? "border-slate-200 bg-white/95 shadow-slate-300/30"
-            : "border-white/10 bg-[#080b19]/[0.98] shadow-black/30"
+            ? "border-slate-200 bg-white shadow-slate-300/30"
+            : "border-white/10 bg-[#080b19] shadow-black/40"
         } ${
           menuOpen
-            ? "visible translate-y-0 scale-100 opacity-100"
-            : "invisible pointer-events-none -translate-y-3 scale-[0.99] opacity-0"
-        } origin-top transition-[transform,opacity,visibility,background-color,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none`}
+            ? "translate-y-0 opacity-100 pointer-events-auto"
+            : "-translate-y-full opacity-0 pointer-events-none"
+        } transform-gpu transition-[transform,opacity] duration-500 ease-in-out motion-reduce:transition-none`}
       >
-        <div className="mx-auto max-w-[500px]">
-          <div className="space-y-1.5">
+        <div className="mx-auto flex min-h-full max-w-[500px] flex-col px-4 pb-8 pt-6 sm:px-6">
+          <div className="space-y-0.1">
             {navLinks.map((link, index) => {
               const isActive = activeSection === link.section;
-
               return (
                 <button
                   key={link.href}
@@ -455,17 +438,12 @@ export default function Navbar() {
                   onClick={() => handleNavigation(link)}
                   aria-current={isActive ? "page" : undefined}
                   style={{
-                    transitionDelay: menuOpen
-                      ? `${70 + index * 35}ms`
-                      : "0ms",
-                    transform: menuOpen
-                      ? "translate3d(0, 0, 0)"
-                      : "translate3d(0, 8px, 0)",
+                    transitionDelay: menuOpen ? `${150 + index * 65}ms` : "0ms",
                   }}
-                  className={`group flex min-h-[49px] w-full cursor-pointer items-center justify-between rounded-xl border px-4 py-3 text-left text-sm font-medium transition-[transform,opacity,background-color,border-color,color] duration-300 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                  className={`group flex min-h-[50px] w-full items-center justify-between rounded-xl border px-5 py-1 text-left text-sm font-medium transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                     menuOpen
-                      ? "translate-y-0 opacity-100"
-                      : "translate-y-2 opacity-0"
+                      ? "translate-y-0 opacity-100 scale-100"
+                      : "-translate-y-5 opacity-0 scale-[0.98]"
                   } ${
                     isActive
                       ? isLight
@@ -473,25 +451,26 @@ export default function Navbar() {
                         : "border-indigo-400/20 bg-indigo-500/10 text-cyan-300"
                       : isLight
                         ? "border-transparent text-slate-700 hover:border-slate-200 hover:bg-slate-50 hover:text-indigo-600"
-                        : "border-transparent text-slate-300 hover:border-white/10 hover:bg-white/[0.04] hover:text-white"
+                        : "border-transparent text-slate-300 hover:border-white/10 hover:bg-white/[0.05] hover:text-white"
                   }`}
                 >
                   <span className="flex items-center gap-3">
                     <span
-                      className={`h-1.5 w-1.5 shrink-0 rounded-full transition-[background-color,box-shadow] duration-300 ${
+                      className={`h-1.5 w-1.5 shrink-0 rounded-full transition-all duration-300 ${
                         isActive
-                          ? "bg-cyan-400 shadow-[0_0_10px_rgba(103,232,249,0.7)]"
+                          ? "scale-125 bg-cyan-400 shadow-[0_0_10px_rgba(103,232,249,0.7)]"
                           : isLight
                             ? "bg-slate-300 group-hover:bg-indigo-400"
                             : "bg-slate-700 group-hover:bg-indigo-400"
                       }`}
                     />
-                    {link.label}
+                    <span className="transition-transform duration-300 group-hover:translate-x-1">
+                      {link.label}
+                    </span>
                   </span>
-
                   <ArrowUpRight
-                    size={16}
-                    className={`transition-[transform,color] duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 ${
+                    size={17}
+                    className={`transition-all duration-300 group-hover:-translate-y-1 group-hover:translate-x-1 ${
                       isActive
                         ? "text-cyan-500"
                         : isLight
@@ -504,30 +483,32 @@ export default function Navbar() {
             })}
           </div>
 
-          {/* Mobile CTA */}
           <button
             type="button"
             tabIndex={menuOpen ? 0 : -1}
             onClick={() => handleNavigation(navLinks[6])}
-            style={{
-              transitionDelay: menuOpen
-                ? `${70 + navLinks.length * 35}ms`
-                : "0ms",
-            }}
-            className={`group mt-4 flex min-h-[49px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 via-purple-500 to-cyan-500 px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/20 transition-[transform,opacity,box-shadow] duration-300 ease-out hover:shadow-xl hover:shadow-indigo-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 motion-reduce:transition-none ${
+            style={{ transitionDelay: menuOpen ? "650ms" : "0ms" }}
+            className={`group mt-5 flex min-h-[54px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 via-purple-500 to-cyan-500 px-5 py-4 text-sm font-bold text-white shadow-lg shadow-indigo-500/20 transition-all duration-500 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-indigo-500/30 active:scale-[0.98] ${
               menuOpen
-                ? "translate-y-0 opacity-100"
-                : "translate-y-2 opacity-0"
+                ? "translate-y-0 opacity-100 scale-100"
+                : "-translate-y-5 opacity-0 scale-[0.98]"
             }`}
           >
             Let's Talk
             <ArrowUpRight
-              size={17}
-              className="transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+              size={18}
+              className="transition-transform duration-300 group-hover:-translate-y-1 group-hover:translate-x-1"
             />
           </button>
+          <div className="flex-1" />
         </div>
       </nav>
+
+      <style>{`
+        @media (prefers-reduced-motion: reduce) {
+          .theme-toggle { transition-duration: 0.01ms !important; }
+        }
+      `}</style>
     </>
   );
 }
