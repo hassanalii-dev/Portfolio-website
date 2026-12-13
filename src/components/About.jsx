@@ -264,7 +264,7 @@ export default function About() {
           className="mb-8 text-center transition-all duration-700 ease-out motion-reduce:transition-none sm:mb-14 lg:mb-16"
           style={reveal(0)}
         >
-          <span className="inline-flex max-w-full items-center gap-2 rounded-full border border-indigo-400/30 bg-indigo-400/[0.08] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[1.5px] text-indigo-500 sm:px-4 sm:text-xs sm:tracking-[3px]">
+          <span className="inline-flex items-center gap-2 rounded-full border border-indigo-400/20 bg-indigo-400/[0.07] px-3 py-2 text-[10px] font-semibold uppercase tracking-[2.5px] text-indigo-300 min-[420px]:px-4 sm:text-xs sm:tracking-[3px]">
             <UserRound size={15} />
             About Me
           </span>

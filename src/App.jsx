@@ -17,6 +17,7 @@ import Education from "./components/Education";
 import Skills from "./components/Skills";
 import Services from "./components/Services";
 import Projects from "./components/Projects";
+import Certificates from "./components/Certificates";
 import Contact from "./components/Contact";
 import Footer from "./components/Footer";
 import Chatbot from "./components/Chatbot";
@@ -29,6 +30,7 @@ const routeSections = {
   "/skills": "skills",
   "/services": "services",
   "/projects": "projects",
+  "/certificates": "certificates",
   "/contact": "contact",
 };
 
@@ -180,7 +182,6 @@ export default function App() {
           ? "/"
           : `/${normalizedSection}`;
 
-      // Cancel any previously scheduled navigation frames.
       const previousFrames = navigationFramesRef.current;
 
       if (previousFrames.first) {
@@ -256,7 +257,7 @@ export default function App() {
     [location.pathname, navigate]
   );
 
-  // Clean up pending navigation frames when the component unmounts.
+  // Clean up pending navigation frames.
   useEffect(() => {
     return () => {
       const frames = navigationFramesRef.current;
@@ -295,7 +296,6 @@ export default function App() {
         return;
       }
 
-      // Allow route content to mount before retrying.
       if (attempts < 20) {
         attempts += 1;
 
@@ -505,7 +505,7 @@ export default function App() {
           <Navbar />
         </div>
 
-        {/* All sections remain on the same page */}
+        {/* All sections */}
         <div
           className={`
             portfolio-page-content
@@ -537,6 +537,9 @@ export default function App() {
             <section id="projects" className="scroll-mt-20">
               <Projects />
             </section>
+
+            {/* Certificates Section */}
+            <Certificates />
 
             <section id="contact" className="scroll-mt-20">
               <Contact />

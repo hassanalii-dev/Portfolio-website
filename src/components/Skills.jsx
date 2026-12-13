@@ -203,7 +203,7 @@ export default function Skills() {
           style={reveal(0)}
           className="mx-auto mb-10 max-w-2xl text-center sm:mb-14 md:mb-16"
         >
-          <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-indigo-400/20 bg-indigo-400/[0.07] px-3 py-2 text-[10px] font-semibold uppercase tracking-[2.5px] text-indigo-300 min-[420px]:px-4 sm:text-xs sm:tracking-[3px]">
+          <span className="inline-flex items-center gap-2 rounded-full border border-indigo-400/20 bg-indigo-400/[0.07] px-3 py-2 text-[10px] font-semibold uppercase tracking-[2.5px] text-indigo-300 min-[420px]:px-4 sm:text-xs sm:tracking-[3px]">
             <Layers3 size={15} />
             My Skills
           </span>

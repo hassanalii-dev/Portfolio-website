@@ -10,8 +10,11 @@ const navLinks = [
   { label: "Skills", href: "/skills", section: "skills" },
   { label: "Services", href: "/services", section: "services" },
   { label: "Projects", href: "/projects", section: "projects" },
+  { label: "Certificates", href: "/certificates", section: "certificates" },
   { label: "Contact", href: "/contact", section: "contact" },
 ];
+
+const contactLink = navLinks.find((link) => link.section === "contact");
 
 const DESKTOP_QUERY = "(min-width: 768px)";
 const MENU_DURATION = 450;
@@ -543,7 +546,7 @@ export default function Navbar() {
 
             <button
               type="button"
-              onClick={() => handleNavigation(navLinks[6])}
+              onClick={() => handleNavigation(contactLink)}
               className={`group inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-all duration-300 ease-out hover:scale-[1.04] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 lg:px-4 ${
                 isLight
                   ? "border-indigo-200 bg-indigo-50 text-indigo-700 hover:border-cyan-300 hover:bg-cyan-50 hover:text-cyan-700"
@@ -744,7 +747,7 @@ export default function Navbar() {
           <button
             type="button"
             tabIndex={menuOpen ? 0 : -1}
-            onClick={() => handleNavigation(navLinks[6])}
+            onClick={() => handleNavigation(contactLink)}
             className={`group mt-4 flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 via-purple-500 to-cyan-500 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-500/20 transition-[transform,box-shadow] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.03] hover:shadow-xl active:scale-[0.98] ${
               menuOpen
                 ? "translate-y-0 opacity-100"
