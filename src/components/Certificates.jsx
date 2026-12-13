@@ -21,7 +21,10 @@ export default function Certificates() {
 
     const updateTheme = () => {
       const next = root.dataset.theme === "light";
-      setIsLight((previous) => (previous === next ? previous : next));
+
+      setIsLight((previous) =>
+        previous === next ? previous : next
+      );
     };
 
     updateTheme();
@@ -36,31 +39,40 @@ export default function Certificates() {
     return () => observer.disconnect();
   }, []);
 
-  // Reduced motion
+  // Reduced motion preference
   useEffect(() => {
     if (!window.matchMedia) return;
 
     const media = window.matchMedia(REDUCED_MOTION_QUERY);
-    const update = () => setReduceMotion(media.matches);
+
+    const update = () => {
+      setReduceMotion(media.matches);
+    };
 
     update();
 
     if (media.addEventListener) {
       media.addEventListener("change", update);
-      return () => media.removeEventListener("change", update);
+
+      return () =>
+        media.removeEventListener("change", update);
     }
 
     media.addListener?.(update);
+
     return () => media.removeListener?.(update);
   }, []);
 
-  // Reveal animation
+  // Scroll reveal animation
   useEffect(() => {
     const section = sectionRef.current;
 
     if (!section) return;
 
-    if (reduceMotion || !("IntersectionObserver" in window)) {
+    if (
+      reduceMotion ||
+      !("IntersectionObserver" in window)
+    ) {
       setIsVisible(true);
       return;
     }
@@ -72,7 +84,10 @@ export default function Certificates() {
           observer.disconnect();
         }
       },
-      { threshold: 0.08, rootMargin: "0px 0px -30px 0px" }
+      {
+        threshold: 0.05,
+        rootMargin: "0px 0px -40px 0px",
+      }
     );
 
     observer.observe(section);
@@ -80,14 +95,27 @@ export default function Certificates() {
     return () => observer.disconnect();
   }, [reduceMotion]);
 
-  const revealStyle = {
+  // Reveal animation styles
+  const headingStyle = {
     opacity: isVisible ? 1 : 0,
     transform: isVisible
       ? "translate3d(0, 0, 0)"
-      : "translate3d(0, 16px, 0)",
+      : "translate3d(0, 22px, 0)",
     transition: reduceMotion
       ? "none"
-      : "opacity 550ms ease, transform 550ms ease",
+      : "opacity 650ms cubic-bezier(0.22, 1, 0.36, 1), transform 650ms cubic-bezier(0.22, 1, 0.36, 1)",
+    willChange: isVisible ? "auto" : "opacity, transform",
+  };
+
+  const cardStyle = {
+    opacity: isVisible ? 1 : 0,
+    transform: isVisible
+      ? "translate3d(0, 0, 0)"
+      : "translate3d(0, 32px, 0)",
+    transition: reduceMotion
+      ? "none"
+      : "opacity 800ms cubic-bezier(0.22, 1, 0.36, 1) 140ms, transform 800ms cubic-bezier(0.22, 1, 0.36, 1) 140ms",
+    willChange: isVisible ? "auto" : "opacity, transform",
   };
 
   return (
@@ -108,9 +136,10 @@ export default function Certificates() {
       />
 
       <div className="relative mx-auto w-full max-w-[1250px] px-5 sm:px-8">
+
         {/* Heading */}
         <div
-          style={revealStyle}
+          style={headingStyle}
           className="mx-auto mb-11 max-w-2xl text-center sm:mb-14 md:mb-16"
         >
           <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-indigo-400/20 bg-indigo-400/[0.07] px-3 py-2 text-[10px] font-semibold uppercase tracking-[2.5px] text-indigo-300 min-[420px]:px-4 sm:text-xs sm:tracking-[3px]">
@@ -139,7 +168,10 @@ export default function Certificates() {
         </div>
 
         {/* Coming Soon Card */}
-        <div className="mx-auto max-w-[850px]" style={revealStyle}>
+        <div
+          className="mx-auto max-w-[850px]"
+          style={cardStyle}
+        >
           <div
             className={`coming-soon-card group relative isolate min-w-0 overflow-hidden rounded-3xl border px-6 py-10 text-center shadow-xl backdrop-blur-xl sm:px-12 sm:py-14 md:px-16 md:py-16 ${
               isLight
@@ -172,8 +204,6 @@ export default function Certificates() {
                   strokeWidth={1.5}
                   className="text-indigo-500 sm:h-12 sm:w-12"
                 />
-
-                
               </div>
             </div>
 
@@ -229,7 +259,10 @@ export default function Certificates() {
             {/* Bottom separator */}
             <div className="mx-auto mt-8 flex max-w-[250px] items-center justify-center gap-3 sm:mt-9">
               <span className="h-px flex-1 bg-gradient-to-r from-transparent to-indigo-400/40" />
-              <Sparkles size={15} className="shrink-0 text-indigo-400" />
+              <Sparkles
+                size={15}
+                className="shrink-0 text-indigo-400"
+              />
               <span className="h-px flex-1 bg-gradient-to-l from-transparent to-cyan-400/40" />
             </div>
           </div>

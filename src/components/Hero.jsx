@@ -21,11 +21,31 @@ const words = [
 ];
 
 const technologies = [
-  { name: "React.js", color: "border-cyan-400/15 bg-cyan-400/[0.06] text-cyan-200" },
-  { name: "MongoDB", color: "border-rose-400/15 bg-rose-400/[0.06] text-rose-200" },
-  { name: "JavaScript", color: "border-yellow-400/15 bg-yellow-400/[0.06] text-yellow-200" },
-  { name: "Node.js", color: "border-emerald-400/15 bg-emerald-400/[0.06] text-emerald-200" },
-  { name: "Tailwind CSS", color: "border-indigo-400/15 bg-indigo-400/[0.06] text-indigo-200" },
+  {
+    name: "React.js",
+    color: "border-[#22D3EE]/25 bg-[#22D3EE]/[0.08] text-[#22D3EE]",
+    lightColor: "border-[#0891B2]/25 bg-[#0891B2]/[0.06] text-[#0891B2]",
+  },
+  {
+    name: "MongoDB",
+    color: "border-[#22C55E]/25 bg-[#22C55E]/[0.08] text-[#22C55E]",
+    lightColor: "border-[#16A34A]/25 bg-[#16A34A]/[0.06] text-[#16A34A]",
+  },
+  {
+    name: "JavaScript",
+    color: "border-[#FACC15]/25 bg-[#FACC15]/[0.08] text-[#FACC15]",
+    lightColor: "border-[#CA8A04]/25 bg-[#CA8A04]/[0.06] text-[#A16207]",
+  },
+  {
+    name: "Node.js",
+    color: "border-[#818CF8]/25 bg-[#818CF8]/[0.08] text-[#818CF8]",
+    lightColor: "border-[#4338CA]/25 bg-[#4338CA]/[0.06] text-[#4338CA]",
+  },
+  {
+    name: "Tailwind CSS",
+    color: "border-[#F472B6]/25 bg-[#F472B6]/[0.08] text-[#F472B6]",
+    lightColor: "border-[#DB2777]/25 bg-[#DB2777]/[0.06] text-[#DB2777]",
+  },
 ];
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
@@ -598,12 +618,7 @@ export default function Hero() {
                   <span
                     key={tech.name}
                     className={`inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-lg border px-3 py-2.5 text-[11px] font-medium transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-400/40 hover:bg-indigo-400/[0.08] sm:px-3.5 sm:py-2.5 sm:text-xs ${
-                      isLight
-                        ? tech.color.replace(
-                            /text-(cyan|rose|yellow|emerald|indigo)-200/,
-                            "text-black"
-                          )
-                        : tech.color
+                      isLight ? tech.lightColor : tech.color
                     }`}
                   >
                     {tech.name}

@@ -1,7 +1,21 @@
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Sun, Moon } from "lucide-react";
-import { useLocation, useNavigate } from "react-router-dom";
+import React, {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+
+import {
+  ArrowUpRight,
+  Sun,
+  Moon,
+} from "lucide-react";
+
+import {
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
 
 const navLinks = [
   { label: "Home", href: "/", section: "home" },
@@ -14,7 +28,9 @@ const navLinks = [
   { label: "Contact", href: "/contact", section: "contact" },
 ];
 
-const contactLink = navLinks.find((link) => link.section === "contact");
+const contactLink = navLinks.find(
+  (link) => link.section === "contact"
+);
 
 const DESKTOP_QUERY = "(min-width: 768px)";
 const MENU_DURATION = 450;
@@ -38,15 +54,24 @@ function subscribeMediaQuery(media, callback) {
 
   if (media.addEventListener) {
     media.addEventListener("change", callback);
-    return () => media.removeEventListener("change", callback);
+
+    return () =>
+      media.removeEventListener("change", callback);
   }
 
   media.addListener?.(callback);
+
   return () => media.removeListener?.(callback);
 }
 
-function ThemeToggle({ isLight, onToggle, mobile = false }) {
-  const label = isLight ? "Switch to dark mode" : "Switch to light mode";
+function ThemeToggle({
+  isLight,
+  onToggle,
+  mobile = false,
+}) {
+  const label = isLight
+    ? "Switch to dark mode"
+    : "Switch to light mode";
 
   return (
     <button
@@ -274,7 +299,7 @@ export default function Navbar() {
     };
   }, [clearMenuTimers]);
 
-  // Navigation.
+  // Navigation - React Router SPA navigation.
   const handleNavigation = useCallback(
     (link) => {
       closeMenu();
@@ -298,7 +323,12 @@ export default function Navbar() {
         });
       }
     },
-    [closeMenu, location.pathname, navigate, reduceMotion]
+    [
+      closeMenu,
+      location.pathname,
+      navigate,
+      reduceMotion,
+    ]
   );
 
   // Optimized scroll handling.
@@ -332,6 +362,12 @@ export default function Navbar() {
         setActiveSection((previous) =>
           previous === current ? previous : current
         );
+      } else {
+        const currentLink = navLinks.find(
+          (link) => link.href === location.pathname
+        );
+
+        setActiveSection(currentLink?.section || "home");
       }
 
       ticking = false;
@@ -341,6 +377,7 @@ export default function Navbar() {
       if (ticking) return;
 
       ticking = true;
+
       scrollFrameRef.current = requestAnimationFrame(
         updateScrollState
       );
@@ -374,6 +411,7 @@ export default function Navbar() {
     );
 
     setActiveSection(currentLink?.section || "home");
+
     closeMenu();
   }, [location.pathname, closeMenu]);
 
@@ -509,7 +547,7 @@ export default function Navbar() {
 
               return (
                 <button
-                  key={link.href}
+                  key={link.section}
                   type="button"
                   onClick={() => handleNavigation(link)}
                   aria-current={isActive ? "page" : undefined}
@@ -685,7 +723,7 @@ export default function Navbar() {
 
               return (
                 <button
-                  key={link.href}
+                  key={link.section}
                   type="button"
                   tabIndex={menuOpen ? 0 : -1}
                   onClick={() => handleNavigation(link)}
